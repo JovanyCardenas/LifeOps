@@ -34,6 +34,14 @@ class ScheduleEvent(OwnedModel):
     starts_at=models.DateTimeField()
     ends_at=models.DateTimeField()
     location=models.CharField(max_length=180,blank=True)
+    REPEAT_CHOICES = [
+        ("none", "Does not repeat"), ("daily", "Daily"),
+        ("weekdays", "Weekdays"), ("weekly", "Weekly"),
+    ]
+    repeat_frequency = models.CharField(
+        max_length=12, choices=REPEAT_CHOICES, default="none",
+    )
+    repeat_until = models.DateField(null=True, blank=True)
     class Meta: ordering=['starts_at']
     def __str__(self): return self.title
 
@@ -59,6 +67,10 @@ class BudgetCategory(OwnedModel):
     current_spend=models.DecimalField(max_digits=12,decimal_places=2,default=0)
     @property
     def remaining(self): return self.monthly_limit-self.current_spend
+
+    @property
+    def over_limit(self):
+        return max(self.current_spend - self.monthly_limit, 0)
     def __str__(self): return self.name
 
 class Debt(OwnedModel):
@@ -76,6 +88,109 @@ class MealPlan(OwnedModel):
     protein_grams=models.PositiveIntegerField(default=0)
     class Meta: ordering=['meal_date','meal_type']
     def __str__(self): return self.recipe_name
+
+class Recipe(OwnedModel):
+    title = models.CharField(max_length=180)
+    description = models.TextField(blank=True)
+    servings = models.PositiveSmallIntegerField(null=True, blank=True)
+    prep_minutes = models.PositiveSmallIntegerField(null=True, blank=True)
+    cook_minutes = models.PositiveSmallIntegerField(null=True, blank=True)
+    equipment = models.TextField(blank=True)
+    notes = models.TextField(blank=True)
+    source_url = models.URLField(blank=True)
+    revision = models.PositiveIntegerField(default=1)
+    archived = models.BooleanField(default=False)
+
+    class Meta:
+        ordering = ["title", "pk"]
+        constraints = [
+            models.CheckConstraint(
+                condition=models.Q(servings__isnull=True) | models.Q(servings__gte=1),
+                name="recipe_servings_positive_or_unknown",
+            ),
+        ]
+
+    def __str__(self):
+        return self.title
+
+
+class RecipeIngredient(models.Model):
+    recipe = models.ForeignKey(
+        Recipe,
+        on_delete=models.CASCADE,
+        related_name="ingredients",
+    )
+    position = models.PositiveIntegerField()
+    name = models.CharField(max_length=160)
+    amount = models.CharField(max_length=32, blank=True)
+    unit = models.CharField(max_length=32, blank=True)
+    preparation = models.CharField(max_length=160, blank=True)
+    optional = models.BooleanField(default=False)
+
+    class Meta:
+        ordering = ["position", "pk"]
+        constraints = [
+            models.UniqueConstraint(
+                fields=["recipe", "position"],
+                name="recipe_ingredient_unique_position",
+            ),
+        ]
+
+    def __str__(self):
+        return self.name
+
+
+class RecipeStep(models.Model):
+    recipe = models.ForeignKey(
+        Recipe,
+        on_delete=models.CASCADE,
+        related_name="steps",
+    )
+    position = models.PositiveIntegerField()
+    instruction = models.TextField()
+    timer_minutes = models.PositiveSmallIntegerField(null=True, blank=True)
+
+    class Meta:
+        ordering = ["position", "pk"]
+        constraints = [
+            models.UniqueConstraint(
+                fields=["recipe", "position"],
+                name="recipe_step_unique_position",
+            ),
+        ]
+
+    def __str__(self):
+        return f"{self.recipe.title} - step {self.position}"
+
+
+class ActivityEntry(OwnedModel):
+    section = models.CharField(max_length=32)
+    action = models.CharField(max_length=32)
+    record_id = models.PositiveBigIntegerField()
+    record_label = models.CharField(max_length=180)
+    source = models.CharField(max_length=120)
+    before = models.JSONField(default=dict, blank=True)
+    after = models.JSONField(default=dict, blank=True)
+    request_id = models.UUIDField(null=True, blank=True)
+    request_fingerprint = models.CharField(max_length=64, blank=True)
+
+    class Meta:
+        ordering = ["-created_at", "-pk"]
+        indexes = [
+            models.Index(
+                fields=["user", "section", "-created_at"],
+                name="activity_user_section_date",
+            ),
+        ]
+        constraints = [
+            models.UniqueConstraint(
+                fields=["user", "section", "request_id"],
+                name="activity_unique_account_request",
+            ),
+        ]
+
+    def __str__(self):
+        return f"{self.section}: {self.action} {self.record_label}"
 
 class JobApplication(OwnedModel):
     STATUSES=[('saved','Saved'),('applied','Applied'),('interviewing','Interviewing'),('offer','Offer'),('rejected','Rejected')]

@@ -15,6 +15,9 @@
   <div class="panel form-panel">
     <form method="post">
       {% csrf_token %}
+      {% if object.updated_at %}
+        <input type="hidden" name="record_revision" value="{{ object.updated_at.isoformat }}">
+      {% endif %}
 
       {% for error in form.non_field_errors %}
         <p class="field-error" role="alert">{{ error }}</p>

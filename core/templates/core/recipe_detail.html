@@ -1,0 +1,46 @@
+{% extends 'core/base.html' %}
+{% block title %}{{ recipe.title }} - LifeOps{% endblock %}
+{% block content %}
+<div class="narrow">
+  <header class="page-heading">
+    <div>
+      <a href="{% url 'recipe_list' %}">Recipes</a>
+      <h1>{{ recipe.title }}</h1>
+      {% if recipe.description %}<p>{{ recipe.description }}</p>{% endif %}
+    </div>
+    <a class="btn ghost" href="{% url 'recipe_edit' recipe.pk %}">Edit recipe</a>
+  </header>
+  <article class="panel form-panel">
+    {% if recipe.servings %}<p><strong>Servings</strong> {{ recipe.servings }}</p>{% endif %}
+    {% if recipe.prep_minutes != None %}<p><strong>Prep</strong> {{ recipe.prep_minutes }} min</p>{% endif %}
+    {% if recipe.cook_minutes != None %}<p><strong>Cook</strong> {{ recipe.cook_minutes }} min</p>{% endif %}
+    {% if recipe.equipment %}<p><strong>Equipment</strong> {{ recipe.equipment }}</p>{% endif %}
+    <h2>Ingredients</h2>
+    <ul>
+      {% for row in recipe.ingredients.all %}
+        <li>{{ row.amount }} {{ row.unit }} {{ row.name }}{% if row.preparation %}, {{ row.preparation }}{% endif %}{% if row.optional %} (optional){% endif %}</li>
+      {% endfor %}
+    </ul>
+    <h2>Instructions</h2>
+    <ol>
+      {% for step in recipe.steps.all %}
+        <li>{{ step.instruction }}{% if step.timer_minutes != None %} ({{ step.timer_minutes }} min){% endif %}</li>
+      {% endfor %}
+    </ol>
+    {% if recipe.notes %}<h2>Notes</h2>{{ recipe.notes|linebreaks }}{% endif %}
+    {% if recipe.source_url %}<p><a href="{{ recipe.source_url }}">Recipe source</a></p>{% endif %}
+  </article>
+  <section class="panel form-panel">
+    <h2>Activity</h2>
+    {% for entry in activity %}
+      <details>
+        <summary>{{ entry.action|title }} · {{ entry.source }} · {{ entry.created_at|date:"M j, Y g:i A" }}</summary>
+        <p>Before: {{ entry.before }}</p>
+        <p>After: {{ entry.after }}</p>
+      </details>
+    {% empty %}
+      <p>No recipe changes yet.</p>
+    {% endfor %}
+  </section>
+</div>
+{% endblock %}

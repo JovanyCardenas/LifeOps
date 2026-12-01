@@ -1,6 +1,24 @@
 from django.urls import path
 from . import views, inventory_views, inventory_api, inventory_token_views
+from . import recipe_api, recipe_views
+
+from . import connected_api, connected_views, planning_views
+
 urlpatterns=[
+ path("finance/<str:section>/<int:pk>/record/", planning_views.finance_event, name="finance_event"),
+ path("activity/", connected_views.activity_page, name="connected_activity"),
+ path("api/connection/", connected_api.connection_info, name="connected_info"),
+ path("api/sections/<str:section>/", connected_api.read_records, name="connected_list"),
+ path("api/sections/<str:section>/<int:pk>/history/", connected_api.record_history, name="connected_history"),
+ path("api/sections/<str:section>/<int:pk>/", connected_api.read_records, name="connected_detail"),
+ path("api/sections/<str:section>/changes/", connected_api.write_record, name="connected_write"),
+ path("recipes/", recipe_views.recipe_list, name="recipe_list"),
+ path("recipes/add/", recipe_views.recipe_editor, name="recipe_add"),
+ path("recipes/<int:pk>/", recipe_views.recipe_detail, name="recipe_detail"),
+ path("recipes/<int:pk>/edit/", recipe_views.recipe_editor, name="recipe_edit"),
+ path("api/recipes/", recipe_api.recipe_read, name="recipe_api_list"),
+ path("api/recipes/<int:pk>/", recipe_api.recipe_read, name="recipe_api_detail"),
+ path("api/recipes/changes/", recipe_api.recipe_write, name="recipe_api_write"),
  path('',views.landing,name='landing'),
  path('demo/',views.demo_login,name='demo_login'),
  path('signup/',views.signup,name='signup'),

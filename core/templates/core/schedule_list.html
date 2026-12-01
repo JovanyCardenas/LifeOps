@@ -1,0 +1,52 @@
+{% extends 'core/base.html' %}
+{% block title %}Schedule - LifeOps{% endblock %}
+{% block content %}
+<header class="page-heading">
+  <div><h1>Schedule</h1><p>{{ schedule_start|date:"M j" }} – {{ schedule_end|date:"M j, Y" }}</p></div>
+  <a class="btn primary" href="{% url 'module_add' 'schedule' %}">Add event</a>
+</header>
+<section class="panel form-panel">
+  <form class="form-actions" method="get">
+    <label for="schedule-start">Start date</label>
+    <input id="schedule-start" type="date" name="start" value="{{ schedule_start|date:'Y-m-d' }}">
+    <label for="schedule-days">Range</label>
+    <select id="schedule-days" name="days">
+      <option value="7"{% if schedule_days == 7 %} selected{% endif %}>7 days</option>
+      <option value="30"{% if schedule_days == 30 %} selected{% endif %}>30 days</option>
+    </select>
+    <label for="schedule-category">Category</label>
+    <select id="schedule-category" name="category">
+      <option value="">All categories</option>
+      {% for key, label in schedule_categories %}
+        <option value="{{ key }}"{% if key == schedule_category %} selected{% endif %}>{{ label }}</option>
+      {% endfor %}
+    </select>
+    <button class="btn ghost">Apply</button>
+    <a href="?start={{ schedule_previous|date:'Y-m-d' }}&amp;days={{ schedule_days }}&amp;category={{ schedule_category }}">Previous</a>
+    <a href="?start={{ schedule_next|date:'Y-m-d' }}&amp;days={{ schedule_days }}&amp;category={{ schedule_category }}">Next</a>
+  </form>
+  <div class="record-list">
+    {% for item in occurrences %}
+      <div class="record-row">
+        <div class="record-main">
+          <strong>{{ item.title }}</strong>
+          <span>{{ item.starts_at|date:"D, M j, g:i A" }} – {{ item.ends_at|date:"D, M j, g:i A" }}</span>
+          <span>{{ item.get_category_display }}{% if item.location %} · {{ item.location }}{% endif %}</span>
+        </div>
+        <div class="record-meta">
+          {% if item.repeat_frequency != "none" %}
+            <span>{{ item.get_repeat_frequency_display }} through {{ item.repeat_until|date:"M j" }}</span>
+            <a href="{% url 'module_edit' 'schedule' item.pk %}">Edit series</a>
+            <a class="danger-link" href="{% url 'module_delete' 'schedule' item.pk %}">Delete series</a>
+          {% else %}
+            <a href="{% url 'module_edit' 'schedule' item.pk %}">Edit</a>
+            <a class="danger-link" href="{% url 'module_delete' 'schedule' item.pk %}">Delete</a>
+          {% endif %}
+        </div>
+      </div>
+    {% empty %}
+      <p>No events in this date range.</p>
+    {% endfor %}
+  </div>
+</section>
+{% endblock %}

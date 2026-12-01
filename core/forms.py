@@ -1,5 +1,6 @@
 from django import forms
 from django.contrib.auth import get_user_model
+from django.utils import timezone
 from .models import *
 
 DT='%Y-%m-%dT%H:%M'
@@ -15,8 +16,29 @@ class StyledModelForm(forms.ModelForm):
 class ScheduleEventForm(StyledModelForm):
     class Meta:
         model=ScheduleEvent; exclude=['user']; widgets={'starts_at':DateTimeInput(format=DT),'ends_at':DateTimeInput(format=DT)}
-    def __init__(self,*a,**kw):
-        super().__init__(*a,**kw); self.fields['starts_at'].input_formats=[DT]; self.fields['ends_at'].input_formats=[DT]
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        for field in ("starts_at", "ends_at"):
+            self.fields[field].input_formats = [DT]
+        self.fields["repeat_until"].widget = DateInput(format="%Y-%m-%d")
+        self.fields["repeat_until"].help_text = "Last day the event can repeat. Required for repeating events."
+
+    def clean(self):
+        data = super().clean()
+        start = data.get("starts_at")
+        end = data.get("ends_at")
+        if start and end and end < start:
+            self.add_error("ends_at", "The end must be at or after the start.")
+        if data.get("repeat_frequency", "none") == "none":
+            data["repeat_until"] = None
+        elif start:
+            if end and (timezone.localtime(end).date() - timezone.localtime(start).date()).days > 1:
+                self.add_error("ends_at", "A repeating event can run into the following day only.")
+            until = data.get("repeat_until")
+            first_day = timezone.localtime(start).date()
+            if not until or not 0 <= (until - first_day).days <= 730:
+                self.add_error("repeat_until", "Choose an end date within two years of the first event.")
+        return data
 
 class RequirementForm(StyledModelForm):
     class Meta:

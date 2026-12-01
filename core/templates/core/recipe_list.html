@@ -1,0 +1,29 @@
+{% extends 'core/base.html' %}
+{% block title %}Recipes - LifeOps{% endblock %}
+{% block content %}
+<header class="page-heading">
+  <h1>Recipes</h1>
+  <a class="btn primary" href="{% url 'recipe_add' %}">Add recipe</a>
+</header>
+<section class="panel form-panel">
+  <form method="get" class="form-actions">
+    <label for="recipe-search">Search by title</label>
+    <input id="recipe-search" name="q" value="{{ query }}" maxlength="180">
+    <button class="btn ghost" type="submit">Search</button>
+    {% if query %}<a href="{% url 'recipe_list' %}">Clear</a>{% endif %}
+  </form>
+  <div class="record-list">
+    {% for recipe in recipes %}
+      <div class="record-row">
+        <div class="record-main">
+          <strong><a href="{% url 'recipe_detail' recipe.pk %}">{{ recipe.title }}</a></strong>
+          {% if recipe.description %}<span>{{ recipe.description|truncatewords:18 }}</span>{% endif %}
+        </div>
+        {% if recipe.servings %}<span>{{ recipe.servings }} servings</span>{% endif %}
+      </div>
+    {% empty %}
+      <p>{% if query %}No recipes match that search.{% else %}Add your first recipe to get started.{% endif %}</p>
+    {% endfor %}
+  </div>
+</section>
+{% endblock %}

@@ -14,7 +14,7 @@
     <a href="{% url 'module_list' 'schedule' %}">Schedule</a><a href="{% url 'module_list' 'requirements' %}">Requirements</a><a href="{% url 'module_list' 'habits' %}">Habits</a>
     <div class="nav-label">Life management</div>
     <a href="{% url 'module_list' 'budget' %}">Budget</a><a href="{% url 'module_list' 'debt' %}">Debt</a><a href="{% url 'module_list' 'meals' %}">Meals</a><a href="{% url 'module_list' 'career' %}">Career</a><a href="{% url 'module_list' 'inventory' %}">Inventory</a>
-    <a href="{% url 'messages_page' %}">Messages</a><a href="{% url 'profile_settings' %}">Profile</a>
+    <a href="{% url 'messages_page' %}">Messages</a><a href="{% url 'connected_activity' %}">Activity</a><a href="{% url 'profile_settings' %}">Profile</a>
   </nav>
   <div class="sidebar-foot"><div class="user-chip"><span>{{ user.username|first|upper }}</span><div><strong>{{ user.username }}</strong><small>Private workspace</small></div></div><form method="post" action="{% url 'logout' %}">{% csrf_token %}<button class="link-button">Sign out</button></form></div>
 </aside>

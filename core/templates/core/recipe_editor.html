@@ -1,0 +1,32 @@
+{% extends 'core/base.html' %}
+{% block title %}{% if recipe %}Edit{% else %}Add{% endif %} recipe - LifeOps{% endblock %}
+{% block content %}
+<div class="narrow">
+  <header class="page-heading">
+    <h1>{% if recipe %}Edit{% else %}Add{% endif %} recipe</h1>
+  </header>
+  <div class="panel form-panel">
+    <form method="post">
+      {% csrf_token %}
+      {{ form.non_field_errors }}
+      {% for field in form.hidden_fields %}{{ field }}{{ field.errors }}{% endfor %}
+      {% for field in form.visible_fields %}
+        <div class="field">
+          {{ field.label_tag }}
+          {{ field }}
+          {% if field.help_text %}<small>{{ field.help_text }}</small>{% endif %}
+          {{ field.errors }}
+        </div>
+      {% endfor %}
+      <div class="form-actions">
+        <button class="btn primary" type="submit">Save recipe</button>
+        {% if recipe %}
+          <a class="btn ghost" href="{% url 'recipe_detail' recipe.pk %}">Cancel</a>
+        {% else %}
+          <a class="btn ghost" href="{% url 'recipe_list' %}">Cancel</a>
+        {% endif %}
+      </div>
+    </form>
+  </div>
+</div>
+{% endblock %}

@@ -1,3 +1,11 @@
+from django.core.exceptions import ValidationError
+from django.http import HttpResponse
+from datetime import timedelta
+
+from django.utils.dateparse import parse_date, parse_datetime
+from .schedule_occurrences import schedule_occurrences
+from .connected_records import RECORD_FORMS, RecordConflict, delete_record, record_data, save_record
+
 from decimal import Decimal
 from django.contrib.auth.decorators import login_required
 from django.contrib.auth.mixins import LoginRequiredMixin
@@ -75,12 +83,16 @@ def dashboard(request):
     widgets=DashboardWidget.objects.filter(user=request.user,visible=True)
     labels=dict(WIDGETS)
     data={
-      'schedule': ScheduleEvent.objects.filter(user=request.user).order_by('starts_at')[:5],
+      'schedule': [
+          event for event in schedule_occurrences(
+              request.user, timezone.localdate(), timezone.localdate() + timedelta(days=30),
+          ) if event.ends_at >= timezone.now()
+      ][:5],
       'requirements': Requirement.objects.filter(user=request.user,completed=False).order_by('due_at')[:5],
       'habits': Habit.objects.filter(user=request.user)[:5],
       'budget': BudgetCategory.objects.filter(user=request.user)[:5],
       'debt': Debt.objects.filter(user=request.user).order_by('-balance')[:5],
-      'meals': MealPlan.objects.filter(user=request.user).order_by('meal_date')[:5],
+      'meals': MealPlan.objects.filter(user=request.user, meal_date__gte=timezone.localdate()).order_by('meal_date')[:5],
       'career': JobApplication.objects.filter(user=request.user)[:5],
       'inventory': InventoryItem.objects.filter(user=request.user, archived=False).order_by('quantity')[:5],
       'messages': Message.objects.filter(Q(sender=request.user)|Q(recipient=request.user))[:5],
@@ -93,7 +105,7 @@ def dashboard(request):
       'open_requirements':Requirement.objects.filter(user=request.user,completed=False).count(),
       'monthly_spend':budget_total,
       'total_debt':debt_total,
-      'low_stock':sum(1 for i in InventoryItem.objects.filter(user=request.user) if i.low_stock),
+      'low_stock':sum(1 for i in InventoryItem.objects.filter(user=request.user, archived=False) if i.low_stock),
       'unread_messages':Message.objects.filter(recipient=request.user,read_at__isnull=True).count(),
     }
     return render(request,'core/dashboard.html',context)
@@ -123,16 +135,56 @@ class OwnedCreateMixin(LoginRequiredMixin):
         return super().form_valid(form)
 
 class ModuleListView(OwnedQuerysetMixin,ListView):
+    def get_template_names(self):
+        if self.kwargs["module"] == "schedule":
+            return ["core/schedule_list.html"]
+        return super().get_template_names()
+
+    def schedule_context(self):
+        try:
+            start = parse_date(self.request.GET.get("start", "")) or timezone.localdate()
+        except ValueError:
+            start = timezone.localdate()
+        if not 1900 <= start.year <= 9998:
+            start = timezone.localdate()
+        days = 30 if self.request.GET.get("days") == "30" else 7
+        end = start + timedelta(days=days - 1)
+        category = self.request.GET.get("category", "")
+        if category not in dict(ScheduleEvent.CATEGORIES):
+            category = ""
+        return {
+            "occurrences": schedule_occurrences(self.request.user, start, end, category),
+            "schedule_start": start, "schedule_end": end, "schedule_days": days,
+            "schedule_previous": start - timedelta(days=days),
+            "schedule_next": start + timedelta(days=days),
+            "schedule_categories": ScheduleEvent.CATEGORIES, "schedule_category": category,
+        }
+
     template_name='core/module_list.html'
     context_object_name='items'
     def get_queryset(self):
         queryset = super().get_queryset()
         if self.kwargs["module"] == "inventory":
             queryset = queryset.filter(archived=False)
+        if self.kwargs["module"] == "meals":
+            day = timezone.localdate()
+            if self.request.GET.get("range") == "week":
+                queryset = queryset.filter(meal_date__range=(day, day + timedelta(days=6)))
+            elif self.request.GET.get("range") == "upcoming":
+                queryset = queryset.filter(meal_date__gte=day)
         return queryset
     def get_context_data(self,**kwargs):
         ctx=super().get_context_data(**kwargs)
         ctx.update(module_key=self.kwargs['module'],module_title=MODULES[self.kwargs['module']][2])
+        if self.kwargs["module"] == "schedule":
+            ctx.update(self.schedule_context())
+        section = self.kwargs["module"]
+        if section == "budget":
+            ctx["totals"] = self.object_list.aggregate(limit=Sum("monthly_limit"), spent=Sum("current_spend"))
+        elif section == "debt":
+            ctx["totals"] = self.object_list.aggregate(balance=Sum("balance"), minimum=Sum("minimum_payment"))
+        elif section == "meals":
+            ctx["meal_range"] = self.request.GET.get("range", "")
         return ctx
     def dispatch(self,request,*args,**kwargs):
         key=kwargs['module']
@@ -140,7 +192,25 @@ class ModuleListView(OwnedQuerysetMixin,ListView):
         self.model=MODULES[key][0]
         return super().dispatch(request,*args,**kwargs)
 
+def save_module_form(view, form, section, before=None):
+    try:
+        save_record(user=view.request.user, section=section,
+                    record=form.save(commit=False), before=before)
+    except (ValidationError, RecordConflict) as error:
+        for message in getattr(error, "messages", [str(error)]):
+            form.add_error(None, message)
+        return view.form_invalid(form)
+    return redirect(view.get_success_url())
+
+
 class ModuleCreateView(OwnedCreateMixin,CreateView):
+
+    def form_valid(self, form):
+        section = self.kwargs["module"]
+        if section not in RECORD_FORMS:
+            return super().form_valid(form)
+        return save_module_form(self, form, section)
+
     template_name='core/item_form.html'
     def dispatch(self,request,*args,**kwargs):
         key=kwargs['module']
@@ -152,6 +222,24 @@ class ModuleCreateView(OwnedCreateMixin,CreateView):
         ctx=super().get_context_data(**kwargs); ctx.update(module_title=self.module_title,action='Add'); return ctx
 
 class ModuleUpdateView(OwnedQuerysetMixin,UpdateView):
+
+    def post(self, request, *args, **kwargs):
+        section = self.kwargs["module"]
+        if section in RECORD_FORMS:
+            self.original_record = record_data(section, self.get_object())
+        return super().post(request, *args, **kwargs)
+
+    def form_valid(self, form):
+        section = self.kwargs["module"]
+        if section not in RECORD_FORMS:
+            return super().form_valid(form)
+        before = self.original_record
+        revision = self.request.POST.get("record_revision")
+        if revision is not None and revision != before["revision"]:
+            form.add_error(None, "The record changed. Reload it before editing.")
+            return self.form_invalid(form)
+        return save_module_form(self, form, section, before=before)
+
     template_name='core/item_form.html'
     def dispatch(self,request,*args,**kwargs):
         key=kwargs['module']
@@ -163,6 +251,22 @@ class ModuleUpdateView(OwnedQuerysetMixin,UpdateView):
         ctx=super().get_context_data(**kwargs); ctx.update(module_title=self.module_title,action='Edit'); return ctx
 
 class ModuleDeleteView(OwnedQuerysetMixin,DeleteView):
+
+    def form_valid(self, form):
+        section = self.kwargs["module"]
+        if section not in RECORD_FORMS:
+            return super().form_valid(form)
+        revision = self.request.POST.get("record_revision", self.object.updated_at.isoformat())
+        try:
+            expected = parse_datetime(revision)
+            if expected is None or timezone.is_naive(expected):
+                raise ValueError
+            delete_record(user=self.request.user, section=section, record=self.object,
+                          expected_revision=expected)
+        except (RecordConflict, ValueError, OverflowError):
+            return HttpResponse("The record changed. Reload the page before deleting.", status=409)
+        return redirect(self.get_success_url())
+
     template_name='core/confirm_delete.html'
     def dispatch(self, request, *args, **kwargs):
         key = kwargs["module"]
@@ -179,7 +283,9 @@ def messages_page(request):
     if request.method=='POST':
         form=MessageForm(request.POST,current_user=request.user)
         if form.is_valid():
-            msg=form.save(commit=False); msg.sender=request.user; msg.save(); return redirect('messages_page')
+            save_record(user=request.user, section="messages", record=form.save(commit=False),
+                        action="send")
+            return redirect("messages_page")
     else: form=MessageForm(current_user=request.user)
     received=Message.objects.filter(recipient=request.user).select_related('sender')
     sent=Message.objects.filter(sender=request.user).select_related('recipient')

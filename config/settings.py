@@ -1,10 +1,21 @@
 from pathlib import Path
 import os
 
+from dotenv import dotenv_values
+
 BASE_DIR = Path(__file__).resolve().parent.parent
 SECRET_KEY = os.getenv('DJANGO_SECRET_KEY', 'dev-only-change-me')
 DEBUG = os.getenv('DJANGO_DEBUG', '1') == '1'
 ALLOWED_HOSTS = [h for h in os.getenv('DJANGO_ALLOWED_HOSTS', '127.0.0.1,localhost').split(',') if h]
+
+# Optional HTTPS access through the local Tailscale Serve proxy in development.
+if DEBUG:
+    tailnet_host = dotenv_values(BASE_DIR / ".env", interpolate=False).get(
+        "LIFEOPS_DEV_TAILSCALE_HOST"
+    )
+    if tailnet_host and tailnet_host.endswith(".ts.net"):
+        ALLOWED_HOSTS.append(tailnet_host)
+        CSRF_TRUSTED_ORIGINS = [f"https://{tailnet_host}"]
 
 INSTALLED_APPS = [
     'django.contrib.admin','django.contrib.auth','django.contrib.contenttypes',
