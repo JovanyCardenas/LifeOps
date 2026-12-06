@@ -1,0 +1,46 @@
+{% extends "core/base.html" %}
+{% block title %}Recipe library · LifeOps{% endblock %}
+{% block content %}
+<header class="page-heading">
+  <h1>Recipe library</h1>
+  <div class="heading-actions food-actions">
+    <a class="btn" href="{% url 'module_list' 'meals' %}">Meal planner</a>
+    <a class="btn" href="{% url 'recipe_import' %}">Import recipe</a>
+    <a class="btn primary" href="{% url 'recipe_add' %}">Add recipe</a>
+  </div>
+</header>
+<form method="get" class="panel workspace-search module-tabs">
+  <div><label for="recipe-search">Find by title, description, or ingredient</label>
+    <input id="recipe-search" type="search" name="q" value="{{ query }}" maxlength="180">
+  </div>
+  {% if available %}<input type="hidden" name="stock" value="available">{% endif %}
+  <button class="btn" type="submit">Search</button>
+</form>
+<nav class="view-tabs module-tabs" aria-label="Recipe filters">
+  <a href="?q={{ query|urlencode }}"{% if not available %} aria-current="true"{% endif %}>All recipes</a>
+  <a href="?stock=available&amp;q={{ query|urlencode }}"{% if available %} aria-current="true"{% endif %}>Ready from my pantry</a>
+</nav>
+<div class="recipe-grid">
+  {% for card in cards %}
+    {% with recipe=card.recipe match=card.match %}
+      <article class="panel recipe-card">
+        <h2><a href="{% url 'recipe_detail' recipe.pk %}">{{ recipe.title }}</a></h2>
+        {% if recipe.description %}<p>{{ recipe.description|truncatewords:22 }}</p>{% endif %}
+        <div class="recipe-facts">
+          {% if recipe.servings %}<span>{{ recipe.servings }} servings</span>{% endif %}
+          {% if recipe.cook_minutes != None %}<span>{{ recipe.cook_minutes }} min cook</span>{% endif %}
+          {% if recipe.calories != None %}<span>{{ recipe.calories }} kcal / serving</span>{% endif %}
+        </div>
+        {% include "core/recipe_stock.html" %}
+        <a class="btn" href="{% url 'module_add' 'meals' %}?recipe={{ recipe.pk }}">Plan this meal</a>
+      </article>
+    {% endwith %}
+  {% empty %}
+    <div class="panel empty-state">
+      {% if query or available %}<p>No recipes match these filters.</p>{% else %}
+        <p>Your recipe library is empty.</p><a href="{% url 'recipe_add' %}">Add a recipe</a>
+      {% endif %}
+    </div>
+  {% endfor %}
+</div>
+{% endblock %}

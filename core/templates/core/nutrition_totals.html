@@ -1,0 +1,6 @@
+<dl class="nutrition-grid">
+  <div><dt>Calories</dt><dd>{% if nutrition.calories.value != None %}{{ nutrition.calories.value }}{% if nutrition.calories.partial %}+{% endif %} kcal{% else %}—{% endif %}</dd></div>
+  <div><dt>Protein</dt><dd>{% if nutrition.protein_grams.value != None %}{{ nutrition.protein_grams.value }}{% if nutrition.protein_grams.partial %}+{% endif %} g{% else %}—{% endif %}</dd></div>
+  <div><dt>Carbs</dt><dd>{% if nutrition.carbohydrate_grams.value != None %}{{ nutrition.carbohydrate_grams.value }}{% if nutrition.carbohydrate_grams.partial %}+{% endif %} g{% else %}—{% endif %}</dd></div>
+  <div><dt>Fat</dt><dd>{% if nutrition.fat_grams.value != None %}{{ nutrition.fat_grams.value }}{% if nutrition.fat_grams.partial %}+{% endif %} g{% else %}—{% endif %}</dd></div>
+</dl>

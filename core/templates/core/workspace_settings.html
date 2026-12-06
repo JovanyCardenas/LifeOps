@@ -1,0 +1,36 @@
+{% extends "core/base.html" %}
+{% block title %}Settings · LifeOps{% endblock %}
+{% block content %}
+<div class="narrow-wide">
+  <header class="page-heading"><h1>Settings</h1></header>
+  <section class="settings-hub" aria-labelledby="settings-workspace-heading">
+    <h2 id="settings-workspace-heading">Workspace</h2>
+    <div class="settings-shortcuts">
+      <a class="panel settings-tile" href="{% url 'workspace_setup' %}"><strong>Workspace setup</strong><span>Choose a starting layout and first action.</span></a>
+      <a class="panel settings-tile" href="{% url 'sidebar_settings' %}"><strong>Sidebar navigation</strong><span>Choose, reorder, and group your sections.</span></a>
+      <a class="panel settings-tile" href="{% url 'dashboard_settings' %}"><strong>Dashboard and appearance</strong><span>Manage widgets and choose the default theme.</span></a>
+      {% if "displays" not in disabled_features %}<a class="panel settings-tile" href="{% url 'display_manage' %}"><strong>Shared displays</strong><span>Manage private links for TVs and tablets.</span></a>{% endif %}
+      <a class="panel settings-tile" href="{% url 'reminder_inbox' %}"><strong>Reminders</strong><span>Manage delivery channels, quiet hours and snoozed reminders.</span></a>
+      <a class="panel settings-tile" href="{% url 'calendar_feeds' %}"><strong>Calendar subscriptions</strong><span>Manage personal and household calendar links.</span></a>
+      <a class="panel settings-tile" href="{% url 'data_transfer' %}"><strong>Import and export</strong><span>Download a personal backup, preview an import or recover deleted records.</span></a>
+    </div>
+  </section>
+  <section class="settings-hub" aria-labelledby="settings-mobile-heading">
+    <h2 id="settings-mobile-heading">Mobile app</h2>
+    <div class="panel flow-card">
+      <p>Open LifeOps on your device and choose Install app or Add to Home Screen from the browser menu. Install features need HTTPS or localhost.</p>
+      <div class="flow-actions"><button type="button" class="btn primary" data-install-app hidden>Install LifeOps</button><a href="{% url 'today_page' %}#quick-capture">Open Quick Capture</a></div>
+      <p data-install-status role="status"></p>
+    </div>
+  </section>
+  <section class="settings-hub" aria-labelledby="settings-account-heading">
+    <h2 id="settings-account-heading">Account and access</h2>
+    <div class="settings-shortcuts">
+      <a class="panel settings-tile" href="{% url 'account_access' %}"><strong>Account access</strong><span>Review sessions, guest links and connected tools.</span></a>
+      <a class="panel settings-tile" href="{% url 'profile_settings' %}"><strong>Account</strong><span>Edit your profile or change your password.</span></a>
+      {% if "tokens" not in disabled_features %}<a class="panel settings-tile" href="{% url 'inventory_tokens' %}"><strong>Connected-tool tokens</strong><span>Manage API credentials and permissions.</span></a>{% endif %}
+      {% if user.is_staff %}<a class="panel settings-tile" href="{% url 'site_admin' %}"><strong>Site administration</strong><span>Feature availability, maintenance, notices, and account invitations.</span></a>{% endif %}
+    </div>
+  </section>
+</div>
+{% endblock %}

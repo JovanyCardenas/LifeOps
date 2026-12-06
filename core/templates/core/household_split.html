@@ -1,0 +1,18 @@
+{% extends "core/base.html" %}
+{% block title %}Split expense · LifeOps{% endblock %}
+{% block content %}
+<div class="narrow">
+<header class="page-heading"><div><a href="{% url 'household_section' household.pk 'expenses' %}">{{ household.name }} · Expenses</a><h1>Split {{ expense.title }}</h1><p>{{ expense.amount }} USD paid by {{ expense.payer.username|default:"Unknown" }}</p></div></header>
+<form class="panel today-capture" method="post">
+  {% csrf_token %}{{ form.non_field_errors }}
+  <div class="field">{{ form.mode.label_tag }}{{ form.mode }}{{ form.mode.errors }}</div>
+  <fieldset><legend>Equal split participants</legend>{{ form.participants }}{{ form.participants.errors }}</fieldset>
+  <fieldset><legend>Custom shares</legend><p class="muted">Enter an amount for each participant. The shares must total {{ expense.amount }} USD.</p>
+  {% for field in form %}{% if field.name|slice:":7" == "amount_" %}
+    <div class="field">{{ field.label_tag }}{{ field }}{{ field.errors }}</div>
+  {% endif %}{% endfor %}
+  </fieldset>
+  <div class="form-actions"><button class="btn primary">Save split</button><a class="btn" href="{% url 'household_balances' household.pk %}">View balances</a></div>
+</form>
+</div>
+{% endblock %}

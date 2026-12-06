@@ -1,0 +1,61 @@
+{% extends "core/base.html" %}
+{% load static %}
+{% block title %}{{ task.title }} · Chore workflow · LifeOps{% endblock %}
+{% block content %}
+<header class="flow-heading">
+  <div><a href="{% url 'household_section' household.pk 'chores' %}">← {{ household.name }} chores</a><h1>{{ task.title }}</h1><p>Manage who takes the next turn and arrange coverage for this occurrence.</p></div>
+</header>
+{% for message in messages %}<p class="panel profile-notice" role="status">{{ message }}</p>{% endfor %}
+<div class="flow-summary">
+  <div><span>Assigned to</span><strong>{{ task.assignee.username|default:"Unassigned" }}</strong></div>
+  <div><span>Next in rotation</span><strong>{{ next_member.username|default:"No rotation" }}</strong></div>
+  <div><span>Repeat</span><strong>{{ task.get_repeat_frequency_display|default:"One time" }}</strong></div>
+  <div><span>{% if task.completed_at %}Completed{% else %}Due{% endif %}</span><strong>{% if task.completed_at %}{{ task.completed_at|date:"M j" }}{% else %}{{ task.due_on|date:"M j"|default:"No date" }}{% endif %}</strong></div>
+</div>
+<div class="flow-layout">
+  <section class="panel flow-card">
+    <h2>Chore rotation</h2>
+    {% if can_rotate %}
+    <form method="post" class="flow-form" data-rotation>{% csrf_token %}
+      <div data-rotation-fallback>{{ rotation.as_p }}</div>
+      <div data-rotation-editor hidden>
+        <p class="muted">Set the order members take turns. Each member can appear once.</p>
+        <ol class="flow-stack rotation-order" data-rotation-order></ol>
+        <p class="flow-empty" data-rotation-empty>No members in the rotation.</p>
+        <div class="workflow-actions"><label for="rotation-member">Household member</label><select id="rotation-member"><option value="">Choose a member</option>{% for name in members %}<option value="{{ name }}">{{ name }}</option>{% endfor %}</select><button type="button" class="btn" data-rotation-add>Add to rotation</button></div>
+        <div class="visually-hidden" role="status" data-rotation-status></div>
+      </div>
+      <button class="btn primary" name="action" value="rotation">Save rotation</button>
+    </form>
+    {% elif roster %}
+      <ol class="flow-stack rotation-order">{% for turn in roster %}<li class="flow-row"><strong>{{ turn.member.username }}</strong>{% if turn.member_id == task.assignee_id %}<span class="flow-badge">Assigned</span>{% endif %}</li>{% endfor %}</ol>
+    {% else %}<p class="flow-empty">There is no rotation for this chore.</p>{% endif %}
+  </section>
+  <div class="flow-stack">
+    <section class="panel flow-card">
+      <h2>Handoff</h2>
+      {% if pending %}
+        <div class="flow-row"><div><strong>{{ pending.requested_by.username }} → {{ pending.recipient.username }}</strong><p>{{ pending.created_at|date:"M j, g:i A" }}</p></div><span class="flow-badge">Awaiting response</span></div>
+        {% if pending.note %}<p>{{ pending.note|linebreaksbr }}</p>{% endif %}
+        {% if pending.recipient_id == user.pk or owner or pending.requested_by_id == user.pk %}
+        <form action="{% url 'household_handoff_respond' household.pk task.pk pending.pk %}" method="post" class="workflow-actions">{% csrf_token %}
+          {% if pending.recipient_id == user.pk %}<button class="btn primary" name="action" value="accept">Accept chore</button><button class="btn" name="action" value="decline">Decline</button>{% endif %}
+          {% if owner or pending.requested_by_id == user.pk %}<button class="btn" name="action" value="cancel">Cancel request</button>{% endif %}
+        </form>
+        {% endif %}
+        {{ handoff.non_field_errors }}
+      {% elif can_request and handoff.fields.recipient.queryset.exists %}
+        <p class="muted">The current assignment stays in place until the recipient accepts.</p>
+        <form method="post" class="flow-form">{% csrf_token %}{{ handoff.as_p }}<button class="btn primary" name="action" value="request">Request handoff</button></form>
+      {% elif can_request %}<p class="flow-empty">No other household members are available for a handoff.</p>
+      {% elif task.completed_at %}<p class="flow-empty">This chore is complete.</p>
+      {% else %}<p class="flow-empty">The assignee or household owner can request a handoff.</p>{% endif %}
+    </section>
+    <section class="panel flow-card"><h2>Handoff history</h2>
+      {% for item in history %}<div class="flow-row"><div><strong>{{ item.requested_by.username }} → {{ item.recipient.username }}</strong><p>{{ item.created_at|date:"M j, Y" }}{% if item.note %} · {{ item.note }}{% endif %}</p></div><span class="flow-badge">{{ item.status|title }}</span></div>
+      {% empty %}<p class="flow-empty">No completed handoff requests yet.</p>{% endfor %}
+    </section>
+  </div>
+</div>
+<script src="{% static 'core/js/chore_rotation.js' %}" defer></script>
+{% endblock %}

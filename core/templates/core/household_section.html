@@ -1,0 +1,106 @@
+{% extends "core/base.html" %}
+{% load lifeops_calendar %}
+{% block title %}{{ spec.label }} · {{ household.name }}{% endblock %}
+{% block content %}
+<header class="page-heading">
+  <div><a href="{% url 'household_home' household.pk %}">{{ household.name }}</a><h1>{{ spec.label }}</h1>{% if tab == "inventory" %}<p>Track items shared by members of {{ household.name }}.</p>{% endif %}</div>
+  <div class="heading-actions food-actions">
+    {% if tab == "schedule" %}<a class="btn" href="{% url 'household_calendar_export' household.pk %}">Export calendar (.ics)</a>{% if owner %}<a class="btn" href="{% url 'calendar_feeds' %}">Subscriptions</a>{% endif %}{% endif %}
+    {% if tab == "inventory" %}<a class="btn" href="{% url 'household_inventory_labels' household.pk %}">Print QR labels</a>{% endif %}
+    {% if tab == "expenses" %}<a class="btn" href="{% url 'household_balances' household.pk %}">Balances and settlements</a>{% endif %}
+    <a class="btn primary" href="{% url 'household_record_add' household.pk tab %}">{{ spec.add }}</a>
+  </div>
+</header>
+{% if tab == "chores" %}
+  <nav class="view-tabs module-tabs" aria-label="Chore filters">
+    <a href="?">All chores</a><a href="?status=open">Open</a><a href="?status=done">Completed</a><a href="?mine=1">Assigned to me</a>
+  </nav>
+{% elif tab == "schedule" %}
+  <div class="page-toolbar">
+    <nav class="view-tabs" aria-label="Schedule filters">
+      <a href="{% querystring view=None range=None page=None %}"{% if not calendar and request.GET.range != "all" %} aria-current="page"{% endif %}>Upcoming</a>
+      <a href="{% querystring view=None range='all' page=None %}"{% if not calendar and request.GET.range == "all" %} aria-current="page"{% endif %}>All events</a>
+      <a href="{% querystring view='week' page=None %}"{% if calendar.schedule_mode == "week" %} aria-current="page"{% endif %}>Week</a>
+      <a href="{% querystring view='month' page=None %}"{% if calendar.schedule_mode == "month" %} aria-current="page"{% endif %}>Month</a>
+    </nav>
+    <form class="household-filter" method="get">
+      {% if request.GET.range %}<input type="hidden" name="range" value="{{ request.GET.range }}">{% endif %}
+      {% if calendar %}<input type="hidden" name="view" value="{{ calendar.schedule_mode }}"><input type="hidden" name="start" value="{{ calendar.schedule_anchor|date:'Y-m-d' }}">{% endif %}
+      <label for="event-category">Category</label><select id="event-category" name="category">
+        <option value="">All categories</option>
+        {% for key, label in categories %}<option value="{{ key }}"{% if key == category %} selected{% endif %}>{{ label }}</option>{% endfor %}
+      </select><button class="btn">Apply</button>
+    </form>
+  </div>
+{% elif tab == "inventory" %}
+  <div class="page-toolbar">
+    <nav class="view-tabs" aria-label="Inventory filters">
+      <a href="{% querystring stock=None page=None %}"{% if stock_filter != "low" %} aria-current="page"{% endif %}>All items</a>
+      <a href="{% querystring stock='low' page=None %}"{% if stock_filter == "low" %} aria-current="page"{% endif %}>Low stock</a>
+    </nav>
+    <form class="household-filter" method="get" role="search">
+      {% if stock_filter == "low" %}<input type="hidden" name="stock" value="low">{% endif %}
+      <label for="inventory-query">Find shared items</label>
+      <input id="inventory-query" type="search" name="q" value="{{ inventory_query }}" maxlength="120" placeholder="Name or location">
+      <button class="btn">Search</button>
+    </form>
+  </div>
+{% elif tab == "expenses" %}
+  <section class="panel household-expense-total">
+    <h2>Total recorded · {{ expense_total|floatformat:2 }} USD</h2>
+    {% for row in payees %}<span>{{ row.payer__username|default:"Former member" }} · {{ row.total|floatformat:2 }} USD paid</span>{% endfor %}
+  </section>
+{% endif %}
+{% if calendar %}
+  {% include "core/household_calendar.html" %}
+{% else %}
+<section class="panel table-panel" aria-label="{{ spec.label }}">
+  {% for item in page %}
+    <article class="record-row household-record">
+      <div class="record-main">
+        <strong>{{ item }}</strong>
+        {% if tab == "chores" %}
+          <span>{% if item.assignee %}{{ item.assignee.username }}{% else %}Unassigned{% endif %}
+            {% if item.due_on %} · Due {{ item.due_on|date:"M j, Y" }}{% endif %}
+            {% if item.completed_at %} · Completed{% elif item.due_on and item.due_on < today %} · <b class="status-alert">Overdue</b>{% endif %}
+          </span>
+        {% elif tab == "schedule" %}
+          <span>{{ item.starts_at|date:"M j, Y · g:i A" }} to {{ item.ends_at|date:"M j, Y · g:i A" }} · {{ item.get_category_display }}
+            {% if item.location %} · {{ item.location }}{% endif %}</span>
+        {% elif tab == "expenses" %}
+          <span>{{ item.amount|floatformat:2 }} USD · {{ item.spent_on|date:"M j, Y" }} · Paid by {{ item.payer.username|default:"Former member" }}</span>
+        {% elif tab == "inventory" %}
+          <span>{{ item.quantity|floatformat:"-2" }} {{ item.unit }}{% if item.location %} · {{ item.location }}{% endif %}{% if item.low_stock %} · <b class="status-alert">Low stock</b>{% endif %}</span>
+        {% elif item.pinned %}<span>Pinned</span>{% endif %}
+        {% if item.repeat_frequency and item.repeat_frequency != "none" %}<span>{{ item.get_repeat_frequency_display }}{% if item.repeat_until %} until {{ item.repeat_until|date:"M j, Y" }}{% endif %}</span>{% endif %}
+        {% if item.body %}<p class="household-text">{{ item.body }}</p>{% elif item.notes %}<p class="household-text">{{ item.notes }}</p>{% endif %}
+      </div>
+      <div class="record-meta">
+        {% if tab == "schedule" and not viewing_as %}<a href="{% google_calendar_link item %}" rel="noreferrer">Add to Google Calendar</a>{% endif %}
+        {% if tab == "chores" %}
+          <form method="post" action="{% url 'household_task_status' household.pk item.pk %}">{% csrf_token %}
+            {% if item.completed_at %}<button class="btn compact-button" name="status" value="reopen">Reopen</button>
+            {% else %}<button class="btn compact-button" name="status" value="done">Complete</button>{% endif %}
+          </form>
+        {% endif %}
+        {% if tab == "chores" %}<a href="{% url 'household_chore_workflow' household.pk item.pk %}">Rotation and handoffs</a>{% endif %}
+        {% if tab == "expenses" and owner or tab == "expenses" and item.author_id == user.pk or tab == "expenses" and item.payer_id == user.pk %}<a href="{% url 'household_expense_split' household.pk item.pk %}">Split expense</a>{% endif %}
+        {% if tab == "inventory" %}<a href="{% url 'household_item_care' household.pk item.pk %}">Maintenance</a>{% endif %}
+        {% if tab == "expenses" %}<a href="{% url 'household_expense_documents' household.pk item.pk %}">Receipts</a>{% endif %}
+        <a href="{% url 'household_record_edit' household.pk tab item.pk %}">Edit</a>
+        {% if owner or item.author_id == user.pk %}
+          <a class="danger-link" href="{% url 'household_record_delete' household.pk tab item.pk %}">Delete</a>
+        {% endif %}
+      </div>
+    </article>
+  {% empty %}<div class="empty-state">
+    {% if tab == "inventory" and inventory_query or tab == "inventory" and stock_filter == "low" %}
+      <h2>No matching items</h2><a href="{% url 'household_section' household.pk 'inventory' %}">View all items</a>
+    {% elif tab == "inventory" %}
+      <h2>No shared items yet</h2><p>Add an item to start tracking it with your household.</p>
+    {% else %}<h2>No records to show</h2><p>Add an entry or change the filters.</p>{% endif %}
+  </div>{% endfor %}
+</section>
+{% include "core/household_pagination.html" %}
+{% endif %}
+{% endblock %}

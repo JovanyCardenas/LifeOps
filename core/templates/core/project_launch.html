@@ -1,0 +1,9 @@
+{% extends "core/base.html" %}
+{% block title %}Start project · LifeOps{% endblock %}
+{% block content %}
+<header class="flow-heading"><div><a href="{% url 'project_template' template.pk %}">← {{ template.title }}</a><h1>Start a project</h1><p>Preview dates before creating tasks and milestones.</p></div></header>
+<div class="flow-layout">
+<section class="panel flow-card"><h2>Dates</h2><form class="flow-form" method="post">{% csrf_token %}{{ form.as_p }}{% if preview %}<input type="hidden" name="preview" value="{{ preview }}">{% endif %}<div class="flow-actions"><button class="btn" name="action" value="preview">Preview dates</button>{% if preview %}<button class="btn primary" name="action" value="create">Create project</button>{% endif %}</div></form></section>
+<section class="panel flow-card"><h2>Scheduled checklist</h2>{% for row in rows %}<div class="flow-row"><div><strong>{{ row.title }}</strong><p>{{ row.kind|title }}</p></div><time datetime="{{ row.date|date:'Y-m-d' }}">{{ row.date|date:"M j, Y" }}</time></div>
+{% empty %}<p class="flow-empty">Choose your dates to see the checklist.</p>{% endfor %}</section>
+</div>{% endblock %}

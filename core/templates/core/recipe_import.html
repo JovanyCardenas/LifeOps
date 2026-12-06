@@ -1,0 +1,18 @@
+{% extends "core/base.html" %}
+{% block title %}Import recipe · LifeOps{% endblock %}
+{% block content %}
+<div class="narrow">
+  <header class="page-heading"><h1>Import recipe</h1></header>
+  <section class="panel">
+    <p>Paste a recipe link from Allrecipes, Simply Recipes, EatingWell, or Food Network. You can also upload a saved HTML page or a text PDF, or paste Recipe JSON-LD. You’ll review the recipe before it’s saved.</p>
+    <form method="post" enctype="multipart/form-data">
+      {% csrf_token %}
+      {{ form.as_p }}
+      <div class="form-actions">
+        <button class="btn primary">Review recipe</button>
+        <a class="btn" href="{% url 'recipe_list' %}">Cancel</a>
+      </div>
+    </form>
+  </section>
+</div>
+{% endblock %}

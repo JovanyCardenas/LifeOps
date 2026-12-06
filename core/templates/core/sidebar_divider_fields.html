@@ -1,0 +1,11 @@
+<button type="button" class="btn drag-handle" data-grip aria-label="Drag divider to reorder" title="Drag to reorder" hidden>⠿</button>
+<label class="sidebar-divider-field">Divider
+  <input type="text" name="label_{{ key }}" maxlength="40" value="{{ label }}" placeholder="Leave blank for a line" data-row-label>
+</label>
+<input type="hidden" name="divider_key" value="{{ key }}">
+<div class="sidebar-order-controls">
+  <label class="sidebar-number">Order<span class="visually-hidden"> for divider</span> <input class="position-input" type="number" name="position_{{ key }}" min="0" max="999" value="{{ position }}"></label>
+  {% include "core/sidebar_move_controls.html" with label=label|default:"divider" %}
+  <label class="sidebar-remove-fallback"><input type="checkbox" name="remove_{{ key }}"> Remove</label>
+  <button class="btn compact-button danger-link" data-remove type="button" hidden>Remove<span class="visually-hidden"> divider</span></button>
+</div>

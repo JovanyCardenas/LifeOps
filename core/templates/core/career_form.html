@@ -1,0 +1,37 @@
+{% extends "core/base.html" %}
+{% block title %}{% if object %}Edit application{% else %}Track application{% endif %} · LifeOps{% endblock %}
+{% block content %}
+<div class="narrow-wide">
+  <header class="page-heading"><h1>{% if object %}Edit application{% else %}Track application{% endif %}</h1></header>
+  <form method="post" class="career-edit">
+    {% csrf_token %}
+    {{ form.non_field_errors }}
+    {% if object %}<input type="hidden" name="record_revision" value="{{ object.updated_at.isoformat }}">{% endif %}
+    <fieldset class="panel profile-fields">
+      <legend>Role and company</legend>
+      {% include "core/career_form_field.html" with field=form.company %}
+      {% include "core/career_form_field.html" with field=form.role %}
+      {% include "core/career_form_field.html" with field=form.location %}
+      {% include "core/career_form_field.html" with field=form.posting_url %}
+    </fieldset>
+    <fieldset class="panel profile-fields">
+      <legend>Stage and dates</legend>
+      {% include "core/career_form_field.html" with field=form.status %}
+      {% include "core/career_form_field.html" with field=form.deadline %}
+      {% include "core/career_form_field.html" with field=form.applied_on %}
+      {% include "core/career_form_field.html" with field=form.follow_up_on %}
+    </fieldset>
+    <fieldset class="panel profile-fields">
+      <legend>Contact and notes</legend>
+      {% include "core/career_form_field.html" with field=form.contact_name %}
+      {% include "core/career_form_field.html" with field=form.contact_email %}
+      <div class="career-notes-field">{% include "core/career_form_field.html" with field=form.notes %}</div>
+    </fieldset>
+    <div class="form-actions">
+      <button class="btn primary">Save application</button>
+      {% if object %}<a class="btn" href="{% url 'career_detail' object.pk %}">Cancel</a>
+      {% else %}<a class="btn" href="{% url 'module_list' 'career' %}">Cancel</a>{% endif %}
+    </div>
+  </form>
+</div>
+{% endblock %}

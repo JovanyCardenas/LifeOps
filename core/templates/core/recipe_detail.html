@@ -1,0 +1,58 @@
+{% extends 'core/base.html' %}
+{% block title %}{{ recipe.title }} - LifeOps{% endblock %}
+{% block content %}
+<div class="narrow-wide">
+  <header class="page-heading">
+    <div>
+      <a href="{% url 'recipe_list' %}">Recipes</a>
+      <h1>{{ recipe.title }}</h1>
+      {% if recipe.description %}<p>{{ recipe.description }}</p>{% endif %}
+    </div>
+    <div class="heading-actions food-actions">
+      <a class="btn" href="{% url 'recipe_edit' recipe.pk %}">Edit recipe</a>
+      <a class="btn primary" href="{% url 'module_add' 'meals' %}?recipe={{ recipe.pk }}">Plan this meal</a>
+    </div>
+  </header>
+  <article class="panel form-panel">
+    {% if recipe.servings %}<p><strong>Servings</strong> {{ recipe.servings }}</p>{% endif %}
+    {% if recipe.prep_minutes != None %}<p><strong>Prep</strong> {{ recipe.prep_minutes }} min</p>{% endif %}
+    {% if recipe.cook_minutes != None %}<p><strong>Cook</strong> {{ recipe.cook_minutes }} min</p>{% endif %}
+    {% if recipe.equipment %}<p><strong>Equipment</strong> {{ recipe.equipment }}</p>{% endif %}
+    <h2>Nutrition per serving</h2>
+    <dl class="nutrition-grid">
+      <div><dt>Calories</dt><dd>{{ recipe.calories|default_if_none:"—" }}</dd></div>
+      <div><dt>Protein (g)</dt><dd>{{ recipe.protein_grams|default_if_none:"—" }}</dd></div>
+      <div><dt>Carbs (g)</dt><dd>{{ recipe.carbohydrate_grams|default_if_none:"—" }}</dd></div>
+      <div><dt>Fat (g)</dt><dd>{{ recipe.fat_grams|default_if_none:"—" }}</dd></div>
+    </dl>
+    <h2>Ingredients</h2>
+    {% include "core/recipe_stock.html" %}
+    <a href="{% url 'module_list' 'pantry' %}">Open pantry</a>
+    <ul>
+      {% for row in recipe.ingredients.all %}
+        <li>{{ row.amount }} {{ row.unit }} {{ row.name }}{% if row.preparation %}, {{ row.preparation }}{% endif %}{% if row.optional %} (optional){% endif %}</li>
+      {% endfor %}
+    </ul>
+    <h2>Instructions</h2>
+    <ol>
+      {% for step in recipe.steps.all %}
+        <li>{{ step.instruction }}{% if step.timer_minutes != None %} ({{ step.timer_minutes }} min){% endif %}</li>
+      {% endfor %}
+    </ol>
+    {% if recipe.notes %}<h2>Notes</h2>{{ recipe.notes|linebreaks }}{% endif %}
+    {% if recipe.source_url %}<p><a href="{{ recipe.source_url }}">Recipe source</a></p>{% endif %}
+  </article>
+  <details class="panel form-panel recipe-history">
+    <summary>Recipe history</summary>
+    {% for entry in activity %}
+      <details>
+        <summary>{{ entry.action|title }} · {{ entry.source }} · {{ entry.created_at|date:"M j, Y g:i A" }}</summary>
+        <p>Before: {{ entry.before }}</p>
+        <p>After: {{ entry.after }}</p>
+      </details>
+    {% empty %}
+      <p>No recipe changes yet.</p>
+    {% endfor %}
+  </details>
+</div>
+{% endblock %}

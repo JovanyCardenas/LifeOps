@@ -1,0 +1,24 @@
+<div class="page-toolbar">
+  <h2>{% if calendar.schedule_mode == "month" %}{{ calendar.schedule_start|date:"F Y" }}{% else %}{{ calendar.schedule_start|date:"M j" }} – {{ calendar.schedule_end|date:"M j, Y" }}{% endif %}</h2>
+  <nav class="view-tabs" aria-label="Calendar dates">
+    <a href="{% querystring start=calendar.schedule_previous|date:'Y-m-d' %}">Previous</a>
+    <a href="{% querystring start=None %}">Today</a>
+    <a href="{% querystring start=calendar.schedule_next|date:'Y-m-d' %}">Next</a>
+  </nav>
+</div>
+<div class="calendar-grid calendar-{{ calendar.schedule_mode }}">
+  {% for week in calendar.schedule_weeks %}
+    {% for day in week %}
+      <section class="calendar-day{% if not day.in_range %} calendar-outside{% endif %}{% if day.today %} calendar-today{% endif %}{% if day.events %} calendar-has-events{% endif %}" aria-label="{{ day.date|date:'l, F j, Y' }}">
+        <h2><time datetime="{{ day.date|date:'Y-m-d' }}"{% if day.today %} aria-current="date"{% endif %}>{{ day.date|date:"D j" }}</time></h2>
+        {% for event in day.events %}
+          <a class="calendar-event" href="{% url 'household_record_edit' household.pk 'schedule' event.pk %}">
+            <small>{{ event.starts_at|date:"g:i A" }} · {{ event.get_category_display }}</small>
+            <strong>{{ event.title }}</strong>
+          </a>
+        {% endfor %}
+      </section>
+    {% endfor %}
+  {% endfor %}
+</div>
+{% if not calendar.occurrences %}<p class="calendar-empty">No events in this date range.</p>{% endif %}

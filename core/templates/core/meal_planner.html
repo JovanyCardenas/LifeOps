@@ -1,0 +1,59 @@
+{% extends "core/base.html" %}
+{% block title %}Meals · LifeOps{% endblock %}
+{% block content %}
+<header class="page-heading">
+  <div><h1>Meal planner</h1>{% if week_start %}<p>{{ week_start|date:"M j" }} – {{ week_end|date:"M j, Y" }}</p>{% endif %}</div>
+  <div class="heading-actions food-actions">
+    <a class="btn" href="{% url 'module_list' 'pantry' %}">Pantry</a>
+    <a class="btn" href="{% url 'recipe_list' %}">Recipe library</a>
+    <a class="btn" href="{% url 'meal_shopping_review' %}{% if week_start %}?start={{ week_start|date:'Y-m-d' }}{% endif %}">Review meal shopping</a>
+    <a class="btn primary" href="{% url 'module_add' 'meals' %}{% if week_start %}?date={{ week_start|date:'Y-m-d' }}{% endif %}">Plan meal</a>
+  </div>
+</header>
+<div class="page-toolbar">
+  <nav class="view-tabs" aria-label="Meal views">
+    <a href="?"{% if week_start %} aria-current="true"{% endif %}>Weekly planner</a>
+    <a href="?range=week"{% if meal_range == "week" %} aria-current="true"{% endif %}>Next 7 days</a>
+    <a href="?range=upcoming"{% if meal_range == "upcoming" %} aria-current="true"{% endif %}>Upcoming</a>
+    <a href="?range=all"{% if meal_range == "all" %} aria-current="true"{% endif %}>All meals</a>
+  </nav>
+  {% if week_start %}
+    <nav class="view-tabs" aria-label="Meal planner dates">
+      <a href="?start={{ previous_week|date:'Y-m-d' }}">Previous week</a>
+      <a href="?start={{ current_day|date:'Y-m-d' }}">This week</a>
+      <a href="?start={{ next_week|date:'Y-m-d' }}">Next week</a>
+    </nav>
+  {% endif %}
+</div>
+{% if week_start %}
+  <section class="panel meal-nutrition">
+    <h2>Planned nutrition this week</h2>
+    {% include "core/nutrition_totals.html" %}
+    <p>Totals use the nutrition recorded for planned meals. <strong>+</strong> indicates a partial total. A dash means data is missing.</p>
+  </section>
+  <div class="meal-week">
+    {% for day in days %}
+      <section class="panel meal-day">
+        <header>
+          <div><h2>{{ day.date|date:"l" }}</h2><time datetime="{{ day.date|date:'Y-m-d' }}">{{ day.date|date:"M j" }}</time></div>
+          <a href="{% url 'module_add' 'meals' %}?date={{ day.date|date:'Y-m-d' }}">Plan meal<span class="visually-hidden"> for {{ day.date|date:"l" }}</span></a>
+        </header>
+        {% for meal in day.meals %}
+          {% include "core/meal_entry.html" %}
+        {% empty %}
+          <p class="muted">No meals planned.</p>
+        {% endfor %}
+        {% if day.meals %}{% include "core/nutrition_totals.html" with nutrition=day.nutrition %}{% endif %}
+      </section>
+    {% endfor %}
+  </div>
+{% else %}
+  <section class="panel">
+    {% for meal in items %}
+      {% include "core/meal_entry.html" with show_date=True %}
+    {% empty %}
+      <p>No meals in this date range.</p>
+    {% endfor %}
+  </section>
+{% endif %}
+{% endblock %}

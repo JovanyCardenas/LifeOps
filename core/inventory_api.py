@@ -1,25 +1,32 @@
 import hashlib
-# import hmac
-# import os
-from django.conf import settings
-from django.utils import timezone
-
-from .models import InventoryAccessToken, InventoryChange, InventoryItem
-
-from django.http import JsonResponse
-from django.views.decorators.cache import never_cache
-
 import json
+from datetime import timedelta
 from decimal import Decimal, InvalidOperation
 from uuid import UUID
 
-from django.contrib.auth import get_user_model
 from django.core.exceptions import ValidationError
 from django.db import IntegrityError, OperationalError, transaction
+from django.db.models import F, Q
+from django.http import JsonResponse
+from django.utils import timezone
+from django.utils.dateparse import parse_datetime
+from django.views.decorators.cache import never_cache
 from django.views.decorators.csrf import csrf_exempt
 from django.views.decorators.http import require_GET, require_POST
 
+from .api_support import after_page, iso_day, page_options
 from .inventory_service import change_inventory
+from .models import InventoryAccessToken, InventoryChange, InventoryItem
+from .share_access import may_issue_credentials
+
+
+STOCK_FIELDS = (
+    "id", "name", "quantity", "unit", "location", "printed_date",
+    "opened_on", "cooked_on", "frozen_on", "revision",
+)
+STOCK_EDIT_FIELDS = {"name", "unit", "location", "reorder_threshold"}
+FOOD_DATES = {"printed_date", "opened_on", "cooked_on", "frozen_on"}
+
 
 def authenticate_inventory(request):
     scheme, _, raw_token = request.headers.get("Authorization", "").partition(" ")
@@ -35,53 +42,95 @@ def authenticate_inventory(request):
 
     if access is None:
         return None
-    if access.user.get_username() == "demo" and not settings.LIFEOPS_ENABLE_DEMO:
+    if not may_issue_credentials(access.user):
         return None
 
-    InventoryAccessToken.objects.filter(
-        pk=access.pk, revoked_at__isnull=True,
-    ).update(last_used_at=timezone.now())
+    now = timezone.now()
+    cutoff = now - timedelta(minutes=5)
+    if access.last_used_at is None or access.last_used_at < cutoff:
+        try:
+            InventoryAccessToken.objects.filter(pk=access.pk, revoked_at__isnull=True).filter(
+                Q(last_used_at__isnull=True) | Q(last_used_at__lt=cutoff)
+            ).update(last_used_at=now)
+        except OperationalError as exc:
+            # SQLite may temporarily lock writes while a stock change is committed.
+            if "locked" not in str(exc).lower():
+                raise
     return access
+
+
+def stock_query(access, section):
+    return InventoryItem.objects.filter(
+        user_id=access.user_id, is_food=section != "household_items",
+    )
+
+
+def stock_access(request, section, action):
+    access = authenticate_inventory(request)
+    if access is None:
+        return None, JsonResponse({"error": "Unauthorized"}, status=401, headers={"WWW-Authenticate": "Bearer"})
+    if not access.allows(f"{section}:{action}"):
+        return None, inventory_error(f"This token cannot {action} this stock section.", 403)
+    return access, None
 
 
 @never_cache
 @require_GET
-def inventory_list(request):
-    access = authenticate_inventory(request)
-    if access is None:
-        response = JsonResponse({"error": "Unauthorized"}, status=401)
-        response["WWW-Authenticate"] = "Bearer"
-        return response
-
-    owner_id = access.user_id
-    if owner_id is None:
-        response = JsonResponse({"error": "Unauthorized"}, status=401)
-        response["WWW-Authenticate"] = "Bearer"
-        return response
-
-    if not access.allows("inventory:read"):
-        return inventory_error("This token cannot read inventory.", 403)
-
-    items = (
-        InventoryItem.objects.filter(
-            user_id=owner_id,
-            is_food=True,
-            archived=False,
-            quantity__gt=0,
-        )
-        .order_by("name", "pk")
-        .values(
-            "id", "name", "quantity", "unit", "location", "printed_date",
-            "opened_on", "cooked_on", "frozen_on", "revision",
-        )
-    )
-
-    return JsonResponse({
+def inventory_list(request, section="inventory", pk=None):
+    access, failure = stock_access(request, section, "read")
+    if failure is not None:
+        return failure
+    items = stock_query(access, section).order_by("name", "pk")
+    response = {
         "account": access.user.get_username(),
-        "can_write": access.allows("inventory:write"),
+        "can_write": access.allows(f"{section}:write"),
         "scopes": access.scopes,
-        "items": list(items),
-    })
+    }
+    if section == "inventory":
+        # Keep the original PowerShell and connected-tool response intact.
+        response["items"] = list(items.filter(archived=False, quantity__gt=0).values(*STOCK_FIELDS))
+        return JsonResponse(response)
+
+    fields = (*STOCK_FIELDS, "reorder_threshold", "is_food", "archived", "updated_at", "low_stock")
+    items = items.annotate(low_stock=Q(quantity__lte=F("reorder_threshold")))
+    if request.GET.get("include_archived") != "1":
+        items = items.filter(archived=False)
+    if pk is not None:
+        item = items.filter(pk=pk).values(*fields).first()
+        if item is None:
+            return inventory_error("Stock item not found.", 404)
+        response["item"] = item
+        return JsonResponse(response)
+    try:
+        offset, limit = page_options(request.GET)
+        stock = request.GET.get("stock", "all")
+        conditions = {
+            "all": Q(), "in": Q(quantity__gt=0), "out": Q(quantity=0),
+            "low": Q(quantity__lte=F("reorder_threshold")),
+        }
+        if stock not in conditions:
+            raise ValueError("Use stock=all, in, out, or low.")
+        changed_since = request.GET.get("changed_since")
+        if changed_since is not None:
+            if len(changed_since) > 40:
+                raise ValueError("Pass an ISO timestamp with timezone for changed_since.")
+            since = parse_datetime(changed_since)
+            if since is None or timezone.is_naive(since):
+                raise ValueError("Pass an ISO timestamp with timezone for changed_since.")
+            items = items.filter(updated_at__gte=since)
+    except ValueError as error:
+        return inventory_error(str(error), 400)
+    items = items.filter(conditions[stock])
+    query = request.GET.get("q", "").strip()[:160]
+    location = request.GET.get("location", "").strip()[:160]
+    if query:
+        items = items.filter(Q(name__icontains=query) | Q(location__icontains=query))
+    if location:
+        items = items.filter(location__iexact=location)
+    page = list(items.values(*fields)[offset:offset + limit + 1])
+    response.update({"items": page[:limit], "next_offset": after_page(offset, limit, page)})
+    return JsonResponse(response)
+
 
 def inventory_error(message, status):
     return JsonResponse({"error": message}, status=status)
@@ -110,83 +159,94 @@ def inventory_replay(owner_id, request_id, fingerprint):
     return inventory_result(change, replayed=True)
 
 
+def read_metadata(data, section):
+    values = {}
+    for field in STOCK_EDIT_FIELDS:
+        if field not in data:
+            continue
+        value = data[field]
+        if field == "reorder_threshold":
+            if type(value) is not int or value < 0:
+                raise ValueError("Send reorder_threshold as a nonnegative integer.")
+        else:
+            if not isinstance(value, str) or (field != "location" and not value.strip()):
+                raise ValueError(f"Provide a valid {field}.")
+            value = value.strip()
+        values[field] = value
+    if section == "pantry":
+        for field in FOOD_DATES & data.keys():
+            values[field] = None if data[field] is None else iso_day(data[field])
+    return values
+
+
 @csrf_exempt
 @never_cache
 @require_POST
-def inventory_write(request):
-    # This route authenticates only with the inventory bearer token.
-    access = authenticate_inventory(request)
-    if access is None:
-        response = inventory_error("Unauthorized", 401)
-        response["WWW-Authenticate"] = "Bearer"
-        return response
-
-    if not access.allows("inventory:write"):
-        return inventory_error("This token cannot write inventory.", 403)
-
+def inventory_write(request, section="inventory"):
+    access, failure = stock_access(request, section, "write")
+    if failure is not None:
+        return failure
     owner_id = access.user_id
-    if owner_id is None:
-        response = inventory_error("Unauthorized", 401)
-        response["WWW-Authenticate"] = "Bearer"
-        return response
 
     if request.content_type != "application/json":
         return inventory_error("Send an application/json request.", 415)
     if len(request.body) > 4096:
         return inventory_error("Request is too large.", 413)
 
+    legacy = section == "inventory"
+    quantity = None
     try:
         data = json.loads(request.body)
         if not isinstance(data, dict):
             raise ValueError
         request_id = UUID(data["request_id"])
         operation = data["operation"]
-        if operation not in ("add", "use", "set"):
+        operations = ("add", "use", "set") if legacy else ("add", "use", "set", "restock", "edit", "archive")
+        if operation not in operations:
             raise ValueError
-        quantity_text = data["quantity"]
-        if not isinstance(quantity_text, str) or len(quantity_text) > 32:
-            raise ValueError
-        quantity = Decimal(quantity_text)
-        if not quantity.is_finite() or quantity < 0:
-            raise ValueError
-        if operation in ("add", "use") and quantity == 0:
-            raise ValueError
-        InventoryItem._meta.get_field("quantity").run_validators(quantity)
-    except (KeyError, TypeError, ValueError, InvalidOperation, ValidationError):
+        if operation in {"add", "use", "set", "restock"}:
+            quantity_text = data["quantity"]
+            if not isinstance(quantity_text, str) or len(quantity_text) > 32:
+                raise ValueError
+            quantity = Decimal(quantity_text)
+            if not quantity.is_finite() or quantity < 0 or (quantity == 0 and operation != "set"):
+                raise ValueError
+            InventoryItem._meta.get_field("quantity").run_validators(quantity)
+    except (KeyError, TypeError, ValueError, AttributeError, InvalidOperation, ValidationError):
         return inventory_error("Invalid request ID, operation, or quantity.", 400)
 
-    fingerprint = hashlib.sha256(
-        json.dumps(data, sort_keys=True, separators=(",", ":")).encode("utf-8")
-    ).hexdigest()
+    if not legacy:
+        allowed = {"request_id", "operation"}
+        if operation != "add":
+            allowed.update(("item_id", "expected_revision"))
+        if operation in {"add", "use", "set", "restock"}:
+            allowed.update(("quantity", "unit"))
+        if operation in {"add", "edit"}:
+            allowed.update(STOCK_EDIT_FIELDS)
+            if section == "pantry":
+                allowed.update(FOOD_DATES)
+        if data.keys() - allowed:
+            return inventory_error("One or more fields are unsupported for this operation.", 400)
 
+    payload = data if legacy else [section, data]
+    fingerprint = hashlib.sha256(
+        json.dumps(payload, sort_keys=True, separators=(",", ":")).encode("utf-8")
+    ).hexdigest()
+    item_id = revision = None
     try:
         with transaction.atomic():
-            owner = access.user
-
             previous = inventory_replay(owner_id, request_id, fingerprint)
             if previous is not None:
                 return previous
-
             if operation == "add":
-                name = data.get("name")
-                unit = data.get("unit", "count")
-                location = data.get("location", "")
-                if (
-                    not isinstance(name, str) or not name.strip()
-                    or not isinstance(unit, str) or not unit.strip()
-                    or not isinstance(location, str)
-                ):
-                    return inventory_error("Provide a name, unit, and valid location.", 400)
-                item_id = None
-                revision = None
+                if legacy:
+                    values = read_metadata({key: data[key] for key in ("name", "location", "unit") if key in data}, section)
+                else:
+                    values = read_metadata(data, section)
+                if not values.get("name"):
+                    return inventory_error("Provide a name for the stock item.", 400)
+                values.update(quantity=quantity, is_food=section != "household_items")
                 action = "add"
-                values = {
-                    "name": name.strip(),
-                    "unit": unit.strip(),
-                    "location": location.strip(),
-                    "quantity": quantity,
-                    "is_food": True,
-                }
             else:
                 item_id = data.get("item_id")
                 revision = data.get("expected_revision")
@@ -196,44 +256,47 @@ def inventory_write(request):
                 ):
                     return inventory_error("Provide an item ID and expected revision.", 400)
 
-                item = InventoryItem.objects.filter(
-                    user_id=owner_id, pk=item_id, is_food=True, archived=False
-                ).first()
-                if item is None:
-                    return inventory_error("Food batch not found.", 404)
-                if item.revision != revision:
+                item = stock_query(access, section).filter(pk=item_id, archived=False).first()
+                if item is None or item.revision != revision:
+                    previous = inventory_replay(owner_id, request_id, fingerprint)
+                    if previous is not None:
+                        return previous
+                    if item is None:
+                        return inventory_error("Stock item not found.", 404)
                     return inventory_error("Inventory changed. Read it again before editing.", 409)
-                if data.get("unit") != item.unit:
-                    return inventory_error(f"Send the quantity in {item.unit}.", 400)
-                if operation == "use" and quantity > item.quantity:
-                    return inventory_error("The amount used exceeds the stock on hand.", 400)
+                if operation == "edit":
+                    values = read_metadata(data, section)
+                    if not values:
+                        return inventory_error("Provide at least one field to edit.", 400)
+                    action = "edit"
+                elif operation == "archive":
+                    values, action = {"archived": True}, "archive"
+                else:
+                    if data.get("unit") != item.unit:
+                        return inventory_error(f"Send the quantity in {item.unit}.", 400)
+                    if operation == "use":
+                        if quantity > item.quantity:
+                            return inventory_error("The amount used exceeds the stock on hand.", 400)
+                        quantity = item.quantity - quantity
+                    elif operation == "restock":
+                        quantity = item.quantity + quantity
+                    values, action = {"quantity": quantity}, "edit"
 
-                action = "edit"
-                values = {
-                    "quantity": item.quantity - quantity if operation == "use" else quantity,
-                }
-
-            change_inventory(
-                user=owner,
-                action=action,
-                values=values,
-                item_id=item_id,
-                expected_revision=revision,
-                source=f"Token #{access.pk}: {access.label}"[:32],
-                request_id=request_id,
-                request_fingerprint=fingerprint,
+            change = change_inventory(
+                user=access.user, action=action, values=values, item_id=item_id,
+                expected_revision=revision, source=f"Token #{access.pk}: {access.label}"[:32],
+                request_id=request_id, request_fingerprint=fingerprint, return_change=True,
             )
-            change = InventoryChange.objects.get(user_id=owner_id, request_id=request_id)
 
         return inventory_result(change, replayed=False)
 
+    except ValueError as error:
+        return inventory_error(str(error), 400)
     except ValidationError as error:
         previous = inventory_replay(owner_id, request_id, fingerprint)
         if previous is not None:
             return previous
-        current = InventoryItem.objects.filter(
-            user_id=owner_id, pk=item_id, is_food=True, archived=False
-        ).first()
+        current = stock_query(access, section).filter(pk=item_id, archived=False).first()
         if item_id is not None and (current is None or current.revision != revision):
             return inventory_error("Inventory changed. Read it again before editing.", 409)
         return inventory_error(" ".join(error.messages), 400)

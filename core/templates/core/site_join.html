@@ -1,0 +1,14 @@
+{% extends "core/base.html" %}
+{% block title %}LifeOps account invitation{% endblock %}
+{% block public_content %}
+<main class="auth-page"><section class="auth-card">
+  <h1>Create your LifeOps account</h1>
+  <p>Invitation role: {{ invitation.get_role_display }}.</p>
+  <form method="post">{% csrf_token %}{{ form.as_p }}<button class="btn primary">Create account</button></form>
+</section></main>
+{% endblock %}
+{% block content %}
+<div class="panel"><h1>LifeOps account invitation</h1><p>Sign out of your current account before using this invitation.</p>
+  <form method="post" action="{% url 'logout' %}">{% csrf_token %}<button class="btn">Sign out</button></form>
+</div>
+{% endblock %}

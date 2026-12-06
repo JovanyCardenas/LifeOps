@@ -1,0 +1,22 @@
+{% extends "core/base.html" %}
+{% block title %}Household chat · {{ household.name }}{% endblock %}
+{% block content %}
+<header class="page-heading"><div><a href="{% url 'household_home' household.pk %}">{{ household.name }}</a><h1>Household chat</h1></div></header>
+<section class="panel household-chat">
+  {% for message in page.object_list reversed %}
+    <article class="message-bubble{% if message.author_id == user.pk %} message-own{% endif %}">
+      <div><strong>{% if message.author_id == user.pk %}You{% else %}{{ message.author.username|default:"Former member" }}{% endif %}</strong>
+        <time datetime="{{ message.created_at|date:'c' }}">{{ message.created_at|date:"M j · g:i A" }}</time></div>
+      <p>{{ message.body }}</p>
+      {% if owner or message.author_id == user.pk %}
+        <a class="danger-link compact-button" href="{% url 'household_message_delete' household.pk message.pk %}">Delete message</a>
+      {% endif %}
+    </article>
+  {% empty %}<p class="muted">Start the household conversation.</p>{% endfor %}
+  {% include "core/household_pagination.html" %}
+  <form method="post" class="conversation-compose">
+    {% csrf_token %}{{ form.as_p }}
+    <button class="btn primary">Post message</button>
+  </form>
+</section>
+{% endblock %}

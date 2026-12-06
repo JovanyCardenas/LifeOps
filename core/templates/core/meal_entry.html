@@ -1,0 +1,22 @@
+<article class="meal-entry">
+  <div>
+    <small>{% if show_date %}{{ meal.meal_date|date:"D, M j" }} · {% endif %}{{ meal.get_meal_type_display }} · {{ meal.servings }} serving{{ meal.servings|pluralize }}</small>
+    <h3>{{ meal.recipe_name }}</h3>
+    <p class="meal-macros">
+      {% if meal.calories != None %}<span>{{ meal.calories }} kcal</span>{% endif %}
+      {% if meal.protein_grams != None %}<span>{{ meal.protein_grams }} g protein</span>{% endif %}
+      {% if meal.carbohydrate_grams != None %}<span>{{ meal.carbohydrate_grams }} g carbs</span>{% endif %}
+      {% if meal.fat_grams != None %}<span>{{ meal.fat_grams }} g fat</span>{% endif %}
+    </p>
+  </div>
+  <div class="meal-entry-actions">
+    {% if meal.recipe and not meal.recipe.archived %}
+      <a href="{% url 'recipe_detail' meal.recipe_id %}">Recipe</a>
+    {% elif not meal.recipe %}
+      <a href="{% url 'recipe_list' %}?q={{ meal.recipe_name|urlencode }}">Find recipe</a>
+    {% endif %}
+    <a href="{% url 'meal_cook' meal.pk %}">{% if meal.cooked %}Cooked{% else %}Mark cooked{% endif %}</a>
+    <a href="{% url 'module_edit' 'meals' meal.pk %}">Edit</a>
+    <a class="danger-link" href="{% url 'module_delete' 'meals' meal.pk %}">Delete</a>
+  </div>
+</article>

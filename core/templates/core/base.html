@@ -1,24 +1,80 @@
 {% load static %}
-<!doctype html><html lang="en"><head>
+<!doctype html><html lang="en" data-theme="{{ user.profile.theme|default:'system' }}"><head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>{% block title %}LifeOps{% endblock %}</title>
 <link rel="stylesheet" href="{% static 'core/css/app.css' %}">
+<link rel="manifest" href="{% url 'mobile_manifest' %}">
+<meta name="theme-color" content="#111b2e">
+<meta name="apple-mobile-web-app-title" content="LifeOps">
+{% include "core/app_icons.html" %}
+<script src="{% static 'core/js/mobile.js' %}" data-worker-url="{% url 'mobile_worker' %}" defer></script>
+{% block page_styles %}{% endblock %}
 </head><body>
 {% if user.is_authenticated %}
-<div class="app-shell">
-<aside class="sidebar">
-  <div class="brand"><span class="brand-mark">L</span><div><strong>LifeOps</strong><small>Personal operations</small></div></div>
-  <nav>
-    <a href="{% url 'dashboard' %}">Dashboard</a>
-    <div class="nav-label">Planning</div>
-    <a href="{% url 'module_list' 'schedule' %}">Schedule</a><a href="{% url 'module_list' 'requirements' %}">Requirements</a><a href="{% url 'module_list' 'habits' %}">Habits</a>
-    <div class="nav-label">Life management</div>
-    <a href="{% url 'module_list' 'budget' %}">Budget</a><a href="{% url 'module_list' 'debt' %}">Debt</a><a href="{% url 'module_list' 'meals' %}">Meals</a><a href="{% url 'module_list' 'career' %}">Career</a><a href="{% url 'module_list' 'inventory' %}">Inventory</a>
-    <a href="{% url 'messages_page' %}">Messages</a><a href="{% url 'profile_settings' %}">Profile</a>
+<div class="app-shell{% if household_menu %} household-shell{% endif %}">
+<aside class="sidebar" id="workspace-sidebar" data-sidebar-account="{{ user.pk }}"{% if household_menu.home %} data-sidebar-scope="household-{{ household_menu.home.pk }}"{% endif %}>
+  {% if household_menu %}
+    <a class="brand sidebar-brand household-brand" href="{% if household_menu.home %}{% url 'household_home' household_menu.home.pk %}{% else %}{% url 'household_list' %}{% endif %}">
+      <span class="brand-mark" aria-hidden="true">{{ household_menu.home.name|default:"Households"|first|upper }}</span>
+      <div><strong>{{ household_menu.home.name|default:"Households" }}</strong><small>{% if household_menu.home %}Shared household{% else %}Household spaces{% endif %}</small></div>
+    </a>
+  {% else %}
+    <a class="brand sidebar-brand" href="{% url 'dashboard' %}">{% include "core/app_mark.html" %}<div><strong>LifeOps</strong><small>Personal operations</small></div></a>
+  {% endif %}
+  <button type="button" class="btn sidebar-mobile-close" data-sidebar-close aria-label="Close sidebar" hidden>Close sidebar</button>
+  {% if household_menu %}
+    {% include "core/household_sidebar.html" %}
+  {% else %}
+  <nav aria-label="Workspace">
+    {% include "core/sidebar_groups.html" with groups=sidebar_groups %}
+    <a href="{% url 'workspace_settings' %}"{% if request.path|slice:":10" == "/settings/" %} aria-current="page"{% endif %}>Settings</a>
   </nav>
-  <div class="sidebar-foot"><div class="user-chip"><span>{{ user.username|first|upper }}</span><div><strong>{{ user.username }}</strong><small>Private workspace</small></div></div><form method="post" action="{% url 'logout' %}">{% csrf_token %}<button class="link-button">Sign out</button></form></div>
+  {% endif %}
+  <div class="sidebar-foot"><div class="user-chip"><span>{{ user.profile.display_name|default:user.username|first|upper }}</span><div><strong>{{ user.profile.display_name|default:user.username }}</strong><small>{% if household_menu %}Household workspace{% else %}Private workspace{% endif %}</small></div></div><form method="post" action="{% url 'logout' %}">{% csrf_token %}<button class="link-button">Sign out</button></form></div>
 </aside>
-<main class="main"><header class="topbar"><div><button class="mobile-menu" onclick="document.body.classList.toggle('nav-open')">☰</button><span class="eyebrow">Life operations workspace</span></div><a class="top-action" href="{% url 'dashboard_settings' %}">Customize dashboard</a></header><div class="page-wrap">{% block content %}{% endblock %}</div></main>
+<button type="button" class="sidebar-scrim" data-sidebar-scrim aria-label="Close sidebar" hidden></button>
+<main class="main"><header class="topbar"><div class="topbar-start"><button class="theme-toggle sidebar-toggle" type="button" data-sidebar-toggle aria-controls="workspace-sidebar" aria-expanded="true" aria-label="Hide sidebar" title="Hide sidebar" hidden><span aria-hidden="true">☰</span></button>{% if household_menu %}<a class="top-action household-exit" href="{% url 'dashboard' %}">Exit household</a>{% else %}<span class="eyebrow">Life operations workspace</span><a class="top-action" href="{% url 'today_page' %}">Today</a>{% endif %}<a class="top-action" href="{% url 'workspace_search' %}">Search</a><a class="top-action" href="{% url 'reminder_inbox' %}" aria-label="Notifications">Alerts</a></div><form class="top-theme" method="post" action="{% url 'quick_theme' %}" data-quick-theme>
+  {% csrf_token %}
+  <input type="hidden" name="next" value="{{ request.get_full_path }}">
+  <button class="theme-toggle theme-to-dark" type="submit" name="theme" value="dark" aria-label="Switch to dark mode" title="Switch to dark mode"><span aria-hidden="true">☾</span></button>
+  <button class="theme-toggle theme-to-light" type="submit" name="theme" value="light" aria-label="Switch to light mode" title="Switch to light mode"><span aria-hidden="true">☀</span></button>
+  <span class="visually-hidden" role="status" data-theme-status></span>
+</form></header>
+{% if site_controls.banner %}<div class="site-banner notice-{{ site_controls.banner_level }}" role="status">{{ site_controls.banner }}</div>{% endif %}
+{% if viewing_as %}
+  <div class="site-banner {% if preview_editing %}notice-red{% else %}notice-yellow{% endif %} preview-banner">
+    <strong>{% if preview_editing %}Editing as {{ user.username }}{% else %}Read-only preview as {{ user.username }}{% endif %}</strong>
+    <div class="preview-actions">
+      {% if preview_editing %}
+        <form action="{% url 'site_preview' %}" method="post">{% csrf_token %}
+          <input type="hidden" name="target" value="{{ user.pk }}">
+          <button class="btn compact-button" name="action" value="read">Return to read-only</button>
+        </form>
+      {% else %}
+        <details class="preview-confirmation">
+          <summary class="btn compact-button">Enable edit mode</summary>
+          <form action="{% url 'site_preview' %}" method="post">{% csrf_token %}
+            <input type="hidden" name="target" value="{{ user.pk }}">
+            <label><input type="checkbox" name="confirm_edit" value="yes" required> I understand that changes affect {{ user.username }}’s real account, including shared records. Edit mode lasts 15 minutes.</label>
+            <button class="btn primary compact-button" name="action" value="edit">Confirm edit mode</button>
+          </form>
+        </details>
+      {% endif %}
+      <form action="{% url 'site_preview' %}" method="post">{% csrf_token %}<button class="btn compact-button" name="action" value="stop">Exit preview</button></form>
+    </div>
+  </div>
+{% endif %}
+<div class="page-wrap">{% block content %}{% endblock %}</div></main>
 </div>
+<script src="{% static 'core/js/quick_theme.js' %}" defer></script>
+<script src="{% static 'core/js/app_sidebar.js' %}" defer></script>
+{% if login_announcement %}
+  <dialog class="panel login-announcement" aria-labelledby="login-announcement-title" open>
+    <h2 id="login-announcement-title">LifeOps announcement</h2>
+    <p>{{ login_announcement }}</p>
+    <form method="dialog"><button class="btn primary">Dismiss</button></form>
+  </dialog>
+  <script src="{% static 'core/js/site_notice.js' %}" defer></script>
+{% endif %}
 {% else %}{% block public_content %}{% endblock %}{% endif %}
 </body></html>

@@ -8,7 +8,7 @@
       {% csrf_token %}
       <input type="hidden" name="revision" value="{{ item.revision }}">
       <button class="btn danger" type="submit">Archive item</button>
-      <a href="{% url 'module_list' 'inventory' %}">Cancel</a>
+      <a href="{% url 'module_list' section %}">Cancel</a>
     </form>
   </div>
 </div>

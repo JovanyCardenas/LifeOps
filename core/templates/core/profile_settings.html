@@ -1,47 +1,55 @@
-{% extends 'core/base.html' %}
-
+{% extends "core/base.html" %}
+{% load static %}
+{% block title %}Profile · LifeOps{% endblock %}
 {% block content %}
-<div class="narrow">
-  <div class="page-heading">
-    <div>
-      <span class="eyebrow">Account</span>
-      <h1>Profile settings</h1>
-      <p>Control the basic information shown inside your LifeOps workspace.</p>
-    </div>
-  </div>
-
-  <div class="panel form-panel">
-    <form method="post">
+<div class="narrow-wide">
+  <header class="page-heading"><h1>Profile</h1></header>
+  {% for message in messages %}<p class="panel profile-notice" role="status">{{ message }}</p>{% endfor %}
+  <div class="profile-layout">
+    <section class="panel profile-summary" aria-labelledby="profile-summary-heading">
+      <div class="profile-avatar" aria-hidden="true">{{ profile.display_name|default:user.username|first|upper }}</div>
+      <h2 id="profile-summary-heading">{{ profile.display_name|default:user.username }}</h2>
+      <p class="muted">@{{ user.username }}</p>
+      {% if profile.role %}<p>{{ profile.role }}</p>{% endif %}
+      <dl>
+        <div><dt>Member since</dt><dd>{{ user.date_joined|date:"M Y" }}</dd></div>
+        <div><dt>Appearance</dt><dd>{{ theme_label }}</dd></div>
+      </dl>
+    </section>
+    <form class="panel profile-edit" method="post" aria-label="Profile settings">
       {% csrf_token %}
-
-      <div class="field">
-        <label for="display-name">Display name</label>
-        <input id="display-name" name="display_name"
-               value="{{ profile.display_name }}" maxlength="120">
+      {{ form.non_field_errors }}
+      <h2>Account details</h2>
+      <div class="profile-fields">
+        {% for field in form %}
+          {% if field.name != "theme" %}
+            <div class="field">{{ field.label_tag }}{{ field }}{{ field.errors }}</div>
+          {% endif %}
+        {% endfor %}
       </div>
-
-      <div class="field">
-        <label for="profile-role">Role / description</label>
-        <input id="profile-role" name="role" value="{{ profile.role }}"
-               maxlength="120" placeholder="Student, IT technician, household admin…">
-      </div>
-
-      <div class="field">
-        <label for="profile-email">Email</label>
-        <input id="profile-email" type="email" name="email" value="{{ user.email }}">
-      </div>
-
-      <div class="form-actions">
-        <button class="btn primary" type="submit">Save profile</button>
-        <a class="btn ghost" href="{% url 'dashboard' %}">Back</a>
-      </div>
+      <fieldset class="appearance-options profile-appearance">
+        <legend>App appearance</legend>
+        {% for choice in form.theme %}{{ choice }}{% endfor %}
+        {{ form.theme.errors }}
+      </fieldset>
+      <button class="btn primary">Save profile</button>
     </form>
+    <section class="panel profile-links" aria-labelledby="profile-security">
+      <h2 id="profile-security">Security and access</h2>
+      <div class="profile-link-row">
+        <div><strong>Password</strong><p>Update the password for this account.</p></div>
+        <a class="btn" href="{% url 'profile_password_change' %}">Change password</a>
+      </div>
+      <div class="profile-link-row">
+        <div><strong>Connected tools</strong><p>{{ active_tokens }} active access token{{ active_tokens|pluralize }}.</p></div>
+        <a class="btn" href="{% url 'inventory_tokens' %}">Manage tokens</a>
+      </div>
+      <div class="profile-link-row">
+        <div><strong>Dashboard layout</strong><p>Choose which widgets appear and in what order.</p></div>
+        <a class="btn" href="{% url 'dashboard_settings' %}">Customize dashboard</a>
+      </div>
+    </section>
   </div>
-
-  <section class="panel form-panel" aria-labelledby="inventory-access-heading">
-    <h2 id="inventory-access-heading">Inventory access</h2>
-    <p>Create and revoke tokens for connecting your food inventory to external tools.</p>
-    <a class="btn ghost" href="{% url 'inventory_tokens' %}">Manage inventory tokens</a>
-  </section>
 </div>
+<script src="{% static 'core/js/theme_preview.js' %}" defer></script>
 {% endblock %}

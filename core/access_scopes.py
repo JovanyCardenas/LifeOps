@@ -1,5 +1,7 @@
 TOOL_SECTIONS = (
-    ("inventory", "Inventory"),
+    ("inventory", "Legacy pantry integration"),
+    ("pantry", "Pantry"),
+    ("household_items", "Personal inventory"),
     ("recipes", "Recipes"),
     ("meals", "Meal Plans"),
     ("budget", "Budget"),
@@ -7,6 +9,7 @@ TOOL_SECTIONS = (
     ("schedule", "Schedule"),
     ("requirements", "Requirements / Tasks"),
     ("habits", "Habits"),
+    ("habit_checkins", "Habit check-ins"),
     ("career", "Career"),
     ("messages", "Messages"),
 )

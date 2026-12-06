@@ -1,0 +1,12 @@
+{% extends "core/base.html" %}
+{% block title %}{{ spec.label }} · {{ household.name }}{% endblock %}
+{% block content %}
+<div class="narrow">
+  <header class="page-heading"><div><a href="{% url 'household_section' household.pk tab %}">{{ household.name }} · {{ spec.label }}</a>
+    <h1>{% if record %}Edit {{ record }}{% else %}{{ spec.add }}{% endif %}</h1></div></header>
+  <form method="post" class="panel">
+    {% csrf_token %}{{ form.as_p }}
+    <div class="form-actions"><button class="btn primary">Save</button><a class="btn" href="{% url 'household_section' household.pk tab %}">Cancel</a></div>
+  </form>
+</div>
+{% endblock %}

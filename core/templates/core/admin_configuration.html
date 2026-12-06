@@ -1,0 +1,33 @@
+{% load static %}
+<form method="post" class="panel admin-form">
+  {% csrf_token %}{{ form.non_field_errors }}
+  <input name="settings_tab" type="hidden" value="{{ tab }}">
+  {% if tab == "availability" %}
+    <h2>Availability</h2>
+    <fieldset>
+      <legend>Maintenance mode</legend>
+      <label class="admin-check">{{ form.maintenance }} Pause member access</label>{{ form.maintenance.errors }}
+      <p class="muted">Staff can still sign in and turn maintenance off.</p>
+      {{ form.maintenance_message.as_field_group }}
+    </fieldset>
+    <fieldset>
+      <legend>Feature access</legend>
+      <p class="muted">Select the features to disable for the site.</p>
+      <div class="admin-check-list">{{ form.disabled_features }}{{ form.disabled_features.errors }}</div>
+    </fieldset>
+  {% else %}
+    <h2>Announcements</h2>
+    <fieldset>
+      <legend>Workspace banner</legend>
+      <p class="muted">Leave the text blank to remove the banner.</p>
+      <div class="admin-banner-fields">
+        <div>{{ form.banner.as_field_group }}</div>
+        <div>{{ form.banner_level.as_field_group }}</div>
+      </div>
+      <div class="site-banner notice-{{ control.banner_level }}" data-admin-banner-preview>{{ control.banner|default:"Banner preview" }}</div>
+    </fieldset>
+    <fieldset><legend>Login notice</legend><p class="muted">Shown when people sign in. Leave it blank to turn it off.</p>{{ form.login_notice.as_field_group }}</fieldset>
+    <script src="{% static 'core/js/admin_notice_preview.js' %}" defer></script>
+  {% endif %}
+  <div class="form-actions"><button class="btn primary">Save {{ tab }}</button></div>
+</form>

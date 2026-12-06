@@ -1,0 +1,115 @@
+{% extends "core/base.html" %}
+{% load static %}
+{% block title %}{{ household.name }} · LifeOps{% endblock %}
+{% block page_styles %}<link rel="stylesheet" href="{% static 'core/css/household_overview.css' %}">{% endblock %}
+{% block content %}
+<div class="home-overview">
+<header class="flow-heading home-overview-heading">
+  <div><a href="{% url 'household_list' %}">← Households</a><h1>{{ household.name }}</h1><p>{% if household.description %}{{ household.description }}{% else %}<time datetime="{{ today|date:'Y-m-d' }}">{{ today|date:"l, F j" }}</time>{% endif %}</p></div>
+  <div class="flow-actions">
+    <a class="btn" href="{% url 'household_activity' household.pk %}">Activity feed</a>
+    <a class="btn" href="{% url 'household_sidebar_settings' household.pk %}">Customize sidebar</a>
+    <a class="btn primary" href="{% url 'household_week' household.pk %}">Weekly review</a>
+  </div>
+</header>
+{% include "core/addon_messages.html" %}
+<div class="flow-summary home-overview-summary" aria-label="Household at a glance">
+  <a href="#overview-chores"><span>Chores due</span><strong>{{ due_chore_count }}</strong><small>{% if overdue_chore_count %}<b class="status-alert">{{ overdue_chore_count }} overdue</b>{% else %}{{ open_chore_count }} open in total{% endif %}</small></a>
+  <a href="#overview-agenda"><span>Events today</span><strong>{{ today_event_count }}</strong><small>Upcoming schedule</small></a>
+  <a href="#overview-shopping"><span>Items to buy</span><strong>{{ to_buy_count }}</strong><small>{{ low_stock_count }} low-stock item{{ low_stock_count|pluralize }}</small></a>
+  <a href="{% url 'household_reconciliation' household.pk %}"><span>{{ today|date:"F" }} expenses</span><strong>{{ month_expenses|floatformat:2 }} <span>USD</span></strong><small>Recorded this month</small></a>
+</div>
+
+{% if handoffs or coverage %}
+<section class="panel flow-card home-action-card" aria-labelledby="home-review-heading">
+  <h2 id="home-review-heading">Waiting for your response</h2>
+  {% for request_row in handoffs %}<div class="flow-row"><div><strong>{{ request_row.task.title }}</strong><p>Handoff requested by {{ request_row.requested_by.username }}</p></div><a class="btn compact-button" href="{% url 'household_chore_workflow' household.pk request_row.task_id %}">Review handoff</a></div>{% endfor %}
+  {% for request_row in coverage %}<div class="flow-row"><div><strong>{{ request_row.chore.title }}</strong><p>{{ request_row.requester.username }} requested coverage for {{ request_row.due_on|date:"M j" }}</p></div><a class="btn compact-button" href="{% url 'household_away' household.pk %}">Review coverage</a></div>{% endfor %}
+</section>
+{% endif %}
+
+<div class="flow-layout home-overview-layout">
+  <div class="flow-stack">
+    <section class="panel flow-card" id="overview-chores">
+      <div class="flow-card-heading"><h2>Open chores</h2><a href="{% url 'household_record_add' household.pk 'chores' %}">Add chore</a></div>
+      <nav class="flow-filters home-chore-filters" aria-label="Chores shown on overview">
+        <a class="btn compact-button" href="{% url 'household_home' household.pk %}#overview-chores"{% if not mine %} aria-current="page"{% endif %}>Household</a>
+        <a class="btn compact-button" href="?chores=mine#overview-chores"{% if mine %} aria-current="page"{% endif %}>Assigned to me</a>
+      </nav>
+      {% for chore in chores %}
+      <div class="flow-row home-chore">
+        <div><a class="flow-row-title" href="{% url 'household_record_edit' household.pk 'chores' chore.pk %}">{{ chore.title }}</a>
+          <p>{% if chore.assignee_id == user.pk %}Assigned to you{% else %}{{ chore.assignee.username|default:"Unassigned" }}{% endif %}{% if chore.due_on %} · Due {{ chore.due_on|date:"M j" }}{% endif %}</p>
+        </div>
+        <div class="flow-actions">
+          {% if chore.due_on and chore.due_on < today %}<span class="flow-badge flow-warning">Overdue</span>{% elif chore.due_on == today %}<span class="flow-badge">Due today</span>{% endif %}
+          {% if not viewing_as or preview_editing %}<form method="post" action="{% url 'household_task_status' household.pk chore.pk %}">{% csrf_token %}<input type="hidden" name="return_to" value="{% if mine %}overview_mine{% else %}overview{% endif %}"><button class="btn compact-button" name="status" value="done">Complete<span class="visually-hidden"> {{ chore.title }}</span></button></form>{% endif %}
+        </div>
+      </div>
+      {% empty %}<p class="flow-empty">{% if mine %}You have no open chores assigned to you.{% else %}There are no open household chores.{% endif %}</p>{% endfor %}
+      <a class="home-view-link" href="{% url 'household_section' household.pk 'chores' %}?status=open{% if mine %}&amp;mine=1{% endif %}">View {% if mine %}my{% else %}all{% endif %} open chores</a>
+    </section>
+
+    <section class="panel flow-card" id="overview-agenda">
+      <div class="flow-card-heading"><h2>Upcoming schedule</h2><a href="{% url 'household_record_add' household.pk 'schedule' %}">Add event</a></div>
+      {% for event in upcoming %}
+      <div class="flow-row home-event">
+        <time class="home-event-date" datetime="{{ event.starts_at|date:'c' }}"><span>{{ event.starts_at|date:"M" }}</span><strong>{{ event.starts_at|date:"j" }}</strong></time>
+        <div><a class="flow-row-title" href="{% url 'household_record_edit' household.pk 'schedule' event.pk %}">{{ event.title }}</a><p>{{ event.starts_at|date:"D, g:i A" }} · {{ event.get_category_display }}{% if event.location %} · {{ event.location }}{% endif %}</p></div>
+      </div>
+      {% empty %}<p class="flow-empty">No events over the next 30 days.</p>{% endfor %}
+      <a class="home-view-link" href="{% url 'household_section' household.pk 'schedule' %}?view=week">Open weekly schedule</a>
+    </section>
+
+    <section class="panel flow-card">
+      <div class="flow-card-heading"><h2>Recent chat</h2><a href="{% url 'household_chat' household.pk %}">Open chat</a></div>
+      {% for message in recent_chat %}
+      <article class="home-chat-entry">
+        <span class="home-chat-avatar" aria-hidden="true">{{ message.author.username|default:"?"|first|upper }}</span>
+        <div><div class="home-chat-byline"><strong>{% if message.author_id == user.pk %}You{% else %}{{ message.author.username|default:"Former member" }}{% endif %}</strong><time datetime="{{ message.created_at|date:'c' }}">{{ message.created_at|date:"M j, g:i A" }}</time></div><p>{{ message.body|truncatechars:180 }}</p></div>
+      </article>
+      {% empty %}<p class="flow-empty">No household messages yet.</p>{% endfor %}
+    </section>
+  </div>
+
+  <div class="flow-stack">
+    <section class="panel flow-card" id="overview-shopping">
+      <div class="flow-card-heading"><h2>Shopping list</h2><a href="{% url 'household_shopping' household.pk %}">Open shopping</a></div>
+      {% for item in shopping_preview %}<div class="flow-row"><div><strong>{{ item.name }}</strong><p>{% if item.claimed_by %}Claimed by {{ item.claimed_by.username }}{% else %}Unclaimed{% endif %}</p></div><span class="flow-badge">{{ item.quantity|floatformat:"-2" }} {{ item.unit }}</span></div>
+      {% empty %}<p class="flow-empty">Nothing on the shopping list.</p>{% endfor %}
+      {% if low_stock_count %}<a class="home-view-link" href="{% url 'household_section' household.pk 'inventory' %}?stock=low">Review {{ low_stock_count }} low-stock item{{ low_stock_count|pluralize }}</a>{% endif %}
+    </section>
+
+    <section class="panel flow-card">
+      <div class="flow-card-heading"><h2>{{ today|date:"F" }} spending</h2><a href="{% url 'household_reconciliation' household.pk %}">Monthly view</a></div>
+      {% for expense in recent_expenses %}<div class="flow-row"><div><a class="flow-row-title" href="{% url 'household_record_edit' household.pk 'expenses' expense.pk %}">{{ expense.title }}</a><p>{{ expense.spent_on|date:"M j" }} · {{ expense.payer.username|default:"No payer" }}</p></div><strong>{{ expense.amount|floatformat:2 }} USD</strong></div>
+      {% empty %}<p class="flow-empty">No expenses recorded this month.</p>{% endfor %}
+      <a class="home-view-link" href="{% url 'household_balances' household.pk %}">View balances and settlements</a>
+    </section>
+
+    <section class="panel flow-card">
+      <div class="flow-card-heading"><h2>Pinned notes</h2><a href="{% url 'household_section' household.pk 'notes' %}">Open notes</a></div>
+      {% for note in pinned_notes %}<div class="flow-row"><div><a class="flow-row-title" href="{% url 'household_record_edit' household.pk 'notes' note.pk %}">{{ note.title }}</a><p>{{ note.body|truncatechars:140 }}</p></div></div>
+      {% empty %}<p class="flow-empty">Pin shared instructions or updates to see them here.</p>{% endfor %}
+    </section>
+
+    <section class="panel flow-card">
+      <div class="flow-card-heading"><h2>Household resources</h2><span class="flow-badge">{{ member_count }} member{{ member_count|pluralize }}</span></div>
+      <div class="home-resource-links">
+        <a href="{% url 'household_handbook' household.pk %}">Household handbook</a>
+        <a href="{% url 'household_away' household.pk %}">Away mode</a>
+        {% if owner %}<a href="{% url 'household_manage' household.pk %}">Members and invites</a>{% endif %}
+      </div>
+    </section>
+  </div>
+</div>
+
+{% if not owner %}
+  <details class="household-leave">
+    <summary>Manage membership</summary>
+    <p>Leaving removes your access to this household. Ask its owner for a new invite to rejoin.</p>
+    <form method="post" action="{% url 'household_leave' household.pk %}">{% csrf_token %}<button class="btn danger">Leave household</button></form>
+  </details>
+{% endif %}
+</div>
+{% endblock %}

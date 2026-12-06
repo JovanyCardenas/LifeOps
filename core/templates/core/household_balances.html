@@ -1,0 +1,29 @@
+{% extends "core/base.html" %}
+{% block title %}Balances · {{ household.name }}{% endblock %}
+{% block content %}
+<header class="flow-heading"><div><a href="{% url 'household_section' household.pk 'expenses' %}">{{ household.name }} · Expenses</a><h1>Balances and settlements</h1><p>Balances include split expenses and payments already recorded.</p></div></header>
+<div class="flow-layout">
+<section class="panel flow-card"><h2>Suggested payments</h2>
+  {% if error %}<p class="field-error" role="alert">{{ error }}</p>{% endif %}
+  {% for row in rows %}
+    <div class="flow-row">
+      <div><strong>{{ row.from_name }} → {{ row.to_name }}</strong><p><span class="flow-badge">{{ row.amount }} USD</span></p></div>
+      {% if row.can_record %}
+        <form method="post" class="workflow-actions">{% csrf_token %}
+          <input name="sender" type="hidden" value="{{ row.sender }}"><input name="recipient" type="hidden" value="{{ row.recipient }}">
+          <input name="request_id" type="hidden" value="{{ row.request_id }}">
+          <input type="number" name="amount" value="{{ row.amount|stringformat:'s' }}" step="0.01" min="0.01" aria-label="Payment amount" required>
+          <button class="btn compact-button">Record payment</button>
+        </form>
+      {% endif %}
+    </div>
+  {% empty %}<p class="flow-empty">No outstanding balances.</p>{% endfor %}
+</section>
+<section class="panel flow-card"><h2>Recorded payments</h2>
+  {% for payment in payments %}<div class="flow-row" id="settlement-{{ payment.pk }}"><div><strong>{{ payment.sender.username }} → {{ payment.recipient.username }}</strong><small>{{ payment.created_at|date:"M j, Y" }}</small></div><strong>{{ payment.amount }} USD</strong>
+    {% if payment.confirmation %}<span class="flow-badge">Confirmed</span>{% elif payment.recipient_id == user.pk %}<form method="post">{% csrf_token %}<input type="hidden" name="payment" value="{{ payment.pk }}"><button class="btn compact-button" name="action" value="confirm">Confirm received</button></form>{% else %}<span class="flow-badge">Awaiting confirmation</span>{% endif %}
+  </div>
+  {% empty %}<p class="flow-empty">No payments recorded yet.</p>{% endfor %}
+</section>
+</div>
+{% endblock %}

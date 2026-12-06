@@ -1,0 +1,50 @@
+{% extends "core/base.html" %}
+{% load static %}
+{% block title %}{% if sidebar_household %}Household sidebar{% else %}Sidebar navigation{% endif %} · LifeOps{% endblock %}
+{% block content %}
+<div class="narrow-wide">
+  <header class="page-heading">
+    <div>{% if sidebar_household %}<a href="{% url 'household_home' sidebar_household.pk %}">{{ sidebar_household.name }}</a><h1>Household sidebar</h1>
+      <p>Your layout for {{ sidebar_household.name }}. Hidden sections are still available through Search and the overview.</p>
+      {% else %}<a href="{% url 'workspace_settings' %}">Settings</a><h1>Sidebar navigation</h1>
+      <p>Choose which sections appear and use dividers to group related links.</p>{% endif %}
+    </div>
+  </header>
+  {% for message in messages %}<p class="panel profile-notice" role="status">{{ message }}</p>{% endfor %}
+  <form method="post" data-sidebar-editor>
+    {% csrf_token %}
+    <div class="page-toolbar">
+      <p class="muted" data-sidebar-help>Set the order with numbers. Lower numbers appear first.</p>
+      <button class="btn" name="action" value="add_divider" data-add-divider>Add divider</button>
+    </div>
+    <ol class="panel settings-list sidebar-order" data-sidebar-order>
+      {% for item in items %}
+        <li class="sidebar-order-row{% if item.kind == 'divider' %} sidebar-order-divider{% endif %}" data-row-key="{{ item.key }}">
+          {% if item.kind == "divider" %}
+            {% include "core/sidebar_divider_fields.html" with key=item.key label=item.label position=item.position %}
+          {% else %}
+            <button type="button" class="btn drag-handle" data-grip aria-label="Drag {{ item.label }} to reorder" title="Drag to reorder" hidden>⠿</button>
+            <strong data-row-label>{{ item.label }}</strong>
+            <div class="sidebar-order-controls">
+              <label class="switch"><input type="checkbox" name="visible_{{ item.key }}"{% if item.visible %} checked{% endif %}> Show<span class="visually-hidden"> {{ item.label }}</span></label>
+              <label class="sidebar-number">Order<span class="visually-hidden"> for {{ item.label }}</span> <input class="position-input" type="number" name="position_{{ item.key }}" min="0" max="999" value="{{ item.position }}"></label>
+              {% include "core/sidebar_move_controls.html" with label=item.label %}
+            </div>
+          {% endif %}
+        </li>
+      {% endfor %}
+    </ol>
+    <template data-divider-template>
+      <li class="sidebar-order-row sidebar-order-divider" data-row-key="divider-template">
+        {% include "core/sidebar_divider_fields.html" with key="divider-template" label="" position=999 %}
+      </li>
+    </template>
+    <p class="visually-hidden" role="status" data-sidebar-status></p>
+    <div class="form-actions">
+      <button class="btn primary" name="action" value="save">Save sidebar</button>
+      <button class="btn" name="action" value="reset" formnovalidate>Restore defaults</button>
+    </div>
+  </form>
+</div>
+<script src="{% static 'core/js/sidebar_settings.js' %}" defer></script>
+{% endblock %}

@@ -1,0 +1,109 @@
+{% load static %}
+<!doctype html>
+<html lang="en" data-theme="dark">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="referrer" content="no-referrer">
+  <noscript><meta http-equiv="refresh" content="60"></noscript>
+  <title>{{ display.name }} · LifeOps Display</title>
+  {% include "core/app_icons.html" %}
+  <link rel="stylesheet" href="{% static 'core/css/app.css' %}">
+</head>
+<body>
+<main class="shared-display{% if tablet %} tablet-display{% endif %}" data-display-id="{{ display.pk }}" data-zone="{{ display.time_zone }}">
+  <header class="display-heading">
+    <div><p>{{ now|date:"l, F j, Y" }}</p><h1>{{ display.name }}</h1></div>
+    {% if display.show_clock %}<time class="display-clock" datetime="{{ now|date:'c' }}">{{ now|date:"g:i A" }}</time>{% endif %}
+    {% if tablet %}<button class="btn" type="button" data-fullscreen hidden>Full screen</button>{% endif %}
+  </header>
+  {% if display.announcement %}
+    <section class="panel display-notice" aria-label="Announcement">
+      <strong>Announcement</strong><span>{{ display.announcement }}</span>
+    </section>
+  {% endif %}
+  {% for alert in alerts %}
+    <section class="panel display-notice" aria-label="Upcoming event" data-alert="{{ alert.pk }}-{{ alert.starts_at|date:'c' }}">
+      <strong>Starting soon</strong><span>{{ alert.title }} · {{ alert.starts_at|date:"g:i A" }}</span>
+      {% if tablet %}<button class="btn compact-button" type="button" data-dismiss hidden>Dismiss</button>{% endif %}
+    </section>
+  {% endfor %}
+  {% if display.show_weather or display.show_meals and not household %}
+    <div class="display-panels">
+      {% if display.show_meals and not household %}
+        <section class="panel">
+          <h2>Today's meals</h2>
+          <ul>
+            {% for meal in meals %}<li><strong>{{ meal.get_meal_type_display }}</strong> {{ meal.recipe_name }}</li>
+            {% empty %}<li>No meals planned today.</li>{% endfor %}
+          </ul>
+        </section>
+      {% endif %}
+      {% if display.show_weather %}
+        <section class="panel">
+          <h2>Weather{% if display.weather_place %} · {{ display.weather_place }}{% endif %}</h2>
+          {% if weather %}<p><strong class="display-temperature">{{ weather.temperature }}°F</strong> {{ weather.conditions }}</p>
+          {% else %}<p>Current conditions are unavailable.</p>{% endif %}
+          <small>Weather by Open-Meteo</small>
+        </section>
+      {% endif %}
+    </div>
+  {% endif %}
+  {% if household %}
+    {% include "core/household_display_panels.html" %}
+  {% endif %}
+  {% if display.show_calendar %}
+    <section aria-labelledby="display-schedule-heading">
+      <div class="page-toolbar display-calendar-nav">
+        <h2 id="display-schedule-heading">
+          {% if schedule_mode == "month" %}{{ schedule_start|date:"F Y" }}{% else %}{{ schedule_start|date:"M j" }} – {{ schedule_end|date:"M j, Y" }}{% endif %}
+        </h2>
+        {% if owner_controls %}<a class="btn" href="{% if household %}{% url 'household_record_add' household.pk 'schedule' %}{% else %}{% url 'module_add' 'schedule' %}{% endif %}">Add event</a>{% endif %}
+      </div>
+      {% if tablet %}
+        <div class="page-toolbar">
+          <nav class="view-tabs" aria-label="Display view">
+            {% for key, label in schedule_views %}
+              <a href="?view={{ key }}&amp;start={{ schedule_anchor|date:'Y-m-d' }}"{% if key == schedule_mode %} aria-current="true"{% endif %}>{{ label }}</a>
+            {% endfor %}
+          </nav>
+          <nav class="view-tabs" aria-label="Display dates">
+            <a href="?view={{ schedule_mode }}&amp;start={{ schedule_previous|date:'Y-m-d' }}">Previous</a>
+            <a href="?view={{ schedule_mode }}">Today</a>
+            <a href="?view={{ schedule_mode }}&amp;start={{ schedule_next|date:'Y-m-d' }}">Next</a>
+          </nav>
+        </div>
+      {% endif %}
+      {% if schedule_mode == "list" %}
+        <div class="panel table-panel">
+          {% for event in occurrences %}
+            <article class="record-row">
+              <div><strong>{{ event.title }}</strong><div>{{ event.starts_at|date:"D, M j · g:i A" }} – {{ event.ends_at|date:"D, M j · g:i A" }}</div></div>
+              {% if owner_controls %}<a href="{% if household %}{% url 'household_record_edit' household.pk 'schedule' event.pk %}{% else %}{% url 'module_edit' 'schedule' event.pk %}{% endif %}">Edit event</a>{% endif %}
+            </article>
+          {% empty %}<div class="empty-state">No scheduled events.</div>{% endfor %}
+        </div>
+      {% else %}
+        <div class="calendar-grid calendar-{{ schedule_mode }}">
+          {% for week in schedule_weeks %}
+            {% for day in week %}
+              <section class="calendar-day{% if not day.in_range %} calendar-outside{% endif %}{% if day.today %} calendar-today{% endif %}{% if day.events %} calendar-has-events{% endif %}" aria-label="{{ day.date|date:'l, F j, Y' }}">
+                <h3><time datetime="{{ day.date|date:'Y-m-d' }}">{{ day.date|date:"D j" }}</time></h3>
+                {% for event in day.events %}
+                  <div class="calendar-event">
+                    <small>{{ event.starts_at|date:"g:i A" }}</small>
+                    {% if owner_controls %}<a href="{% if household %}{% url 'household_record_edit' household.pk 'schedule' event.pk %}{% else %}{% url 'module_edit' 'schedule' event.pk %}{% endif %}">{{ event.title }}</a>
+                    {% else %}<strong>{{ event.title }}</strong>{% endif %}
+                  </div>
+                {% endfor %}
+              </section>
+            {% endfor %}
+          {% endfor %}
+        </div>
+      {% endif %}
+    </section>
+  {% endif %}
+</main>
+<script src="{% static 'core/js/shared_display.js' %}" defer></script>
+</body>
+</html>

@@ -1,0 +1,20 @@
+<dl>
+  {% for key, value in fields %}
+    <dt>{{ key }}</dt>
+    <dd>
+      {% if value == None %}
+        &mdash;
+      {% elif key == "balance" or key == "minimum_payment" or key == "monthly_limit" or key == "current_spend" %}
+        ${{ value|floatformat:2 }}
+      {% elif key == "apr" %}
+        {{ value|floatformat:"-2" }}%
+      {% elif key == "quantity" %}
+        {{ value|floatformat:"-2" }}
+      {% elif key == "event" and value.operation %}
+        ${{ value.amount|floatformat:2 }} on {{ value.date }}{% if value.note %} &middot; {{ value.note }}{% endif %}
+      {% else %}
+        {{ value }}
+      {% endif %}
+    </dd>
+  {% endfor %}
+</dl>

@@ -1,0 +1,14 @@
+{% extends "core/base.html" %}
+{% block title %}{{ project.title }} · LifeOps{% endblock %}
+{% block content %}
+<header class="flow-heading"><div><a href="{% url 'projects' %}">← Projects</a><h1>{{ project.title }}</h1><p>{{ project.starts_on|date:"M j, Y" }}{% if project.deadline %} · Deadline {{ project.deadline|date:"M j, Y" }}{% endif %}{% if project.archived %} · Archived{% endif %}</p></div>
+<details class="flow-menu"><summary>Project options</summary><form method="post">{% csrf_token %}<button class="btn" name="action" value="{% if project.archived %}reopen{% else %}archive{% endif %}">{% if project.archived %}Reopen project{% else %}Archive project{% endif %}</button></form><p>Archiving keeps the linked tasks in Requirements.</p></details></header>
+{% include "core/addon_messages.html" %}
+<div class="flow-layout"><section class="panel flow-card"><h2>Checklist</h2>
+{% for row in steps %}<div class="flow-row"><div>
+{% if row.requirement_id %}<a class="flow-row-title" href="{% url 'module_edit' 'requirements' row.requirement_id %}">{{ row.requirement.title }}</a>
+{% else %}<strong>{{ row.title }}</strong>{% endif %}
+<p>{% if row.requirement_id and row.requirement.due_at %}{{ row.requirement.due_at|date:"M j, Y" }}{% elif not row.requirement_id %}{{ row.due_on|date:"M j, Y" }} · Linked task removed{% else %}No due date{% endif %} · {{ row.get_kind_display }}</p></div>
+<form method="post">{% csrf_token %}<input type="hidden" name="step" value="{{ row.pk }}">{% if row.requirement.completed or not row.requirement_id and row.completed %}<button class="btn compact-button" name="action" value="undo">Reopen</button>{% else %}<button class="btn compact-button" name="action" value="complete">Done</button>{% endif %}</form></div>{% endfor %}
+</section><section class="panel flow-card"><h2>Progress</h2><p>{{ done }} of {{ total }} steps complete</p>{% if total %}<progress class="flow-progress" aria-label="Project steps complete" value="{{ done }}" max="{{ total }}"></progress>{% endif %}{% if project.description %}<p>{{ project.description|linebreaksbr }}</p>{% endif %}</section></div>
+{% endblock %}

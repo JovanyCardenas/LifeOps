@@ -1,0 +1,54 @@
+{% extends "core/base.html" %}
+{% block title %}Notifications · LifeOps{% endblock %}
+{% block content %}
+<header class="flow-heading">
+  <div><h1>Notifications</h1><p class="flow-date">{{ unread }} unread reminder{{ unread|pluralize }}</p></div>
+  <a class="btn" href="#reminder-preferences">Preferences</a>
+</header>
+{% for message in messages %}<p class="panel profile-notice" role="status">{{ message }}</p>{% endfor %}
+{% if muted_until %}<p class="site-banner notice-blue flow-banner" role="status">Reminders are muted through {{ muted_until|date:"F j, Y" }}. Change the mute date in Preferences.</p>{% endif %}
+<div class="flow-layout">
+  <section class="panel flow-card">
+    <div class="flow-card-heading"><h2>Reminder inbox</h2>
+      {% if unread and view != "read" %}<form method="post">{% csrf_token %}<button class="btn compact-button" name="action" value="read_all">Mark all read</button></form>{% endif %}
+    </div>
+    <nav class="flow-filters" aria-label="Filter reminders">
+      {% for filter in filters %}
+        <a href="?view={{ filter.key }}"{% if view == filter.key %} aria-current="page"{% endif %}>{{ filter.label }} <span>{{ filter.count }}</span></a>
+      {% endfor %}
+    </nav>
+    {% for item in entries %}{% include "core/reminder_entry.html" %}{% endfor %}
+    {% if digest %}<div class="flow-card-heading flow-subhead"><h2>Daily digest</h2></div>
+      {% for item in digest %}{% include "core/reminder_entry.html" %}{% endfor %}
+    {% endif %}
+    {% if not entries and not digest and not muted_until %}
+      <p class="flow-empty">{% if view == "snoozed" %}No snoozed reminders.{% elif view == "read" %}No read reminders.{% elif view == "unread" %}You’re caught up.{% else %}No reminders in your current date window.{% endif %}</p>
+    {% endif %}
+  </section>
+  <section class="panel flow-card" id="reminder-preferences">
+    <div class="flow-card-heading"><h2>Reminder preferences</h2></div>
+    <form method="post" class="flow-form">
+      {% csrf_token %}{{ form.non_field_errors }}
+      <fieldset class="flow-choice-group"><legend>Notify me about</legend>{{ form.categories }}{{ form.categories.errors }}</fieldset>
+      <fieldset class="flow-choice-group"><legend>Group in the daily digest</legend>{{ form.digest_categories }}{{ form.digest_categories.errors }}</fieldset>
+      <div>{{ form.lead_days.as_field_group }}</div>
+      <div>{{ form.muted_until.as_field_group }}</div>
+      <input type="hidden" name="delivery_fields" value="1">
+      <fieldset class="flow-choice-group"><legend>Delivery channels</legend>
+        <div>{{ form.in_app.as_field_group }}{{ form.email_delivery.as_field_group }}{{ form.push_delivery.as_field_group }}</div>
+        {% if not email_available %}<p class="muted">Email delivery is awaiting server configuration.</p>{% endif %}
+        {% if not push_key %}<p class="muted">Browser push is awaiting server configuration.</p>{% endif %}
+      </fieldset>
+      <div>{{ form.digest_at.as_field_group }}</div>
+      <div>{{ form.quiet_start.as_field_group }}</div><div>{{ form.quiet_end.as_field_group }}</div>
+      <p class="muted">Quiet hours use the app’s local time. Immediate reminders are sent after quiet hours end.</p>
+      <button class="btn primary" name="action" value="preferences">Save preferences</button>
+    </form>
+    {% if push_key %}
+      <div class="flow-subhead" data-push-settings="{% url 'push_device' %}" data-push-key="{{ push_key }}">
+        {% csrf_token %}<button class="btn" type="button" hidden>Enable push on this device</button><p role="status"></p>
+      </div>
+    {% endif %}
+  </section>
+</div>
+{% endblock %}

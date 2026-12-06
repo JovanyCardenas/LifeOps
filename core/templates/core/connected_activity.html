@@ -1,0 +1,38 @@
+{% extends 'core/base.html' %}
+{% block title %}Activity - LifeOps{% endblock %}
+{% block content %}
+<header class="page-heading">
+  <div><h1>Activity</h1><p>Recent changes to your LifeOps records.</p></div>
+  <a class="btn ghost" href="{% url 'inventory_activity' %}">Inventory history and undo</a>
+</header>
+<section class="panel form-panel">
+  <form method="get" class="form-actions">
+    <label for="activity-section">Section</label>
+    <select id="activity-section" name="section">
+      <option value="">All sections</option>
+      {% for key, name in sections %}
+        <option value="{{ key }}"{% if key == selected_section %} selected{% endif %}>{{ name }}</option>
+      {% endfor %}
+    </select>
+    <button class="btn ghost" type="submit">Filter</button>
+  </form>
+  <div class="record-list">
+    {% for row in rows %}
+      <details class="record-row">
+        <summary>{{ row.label }} · {{ row.action|title }} · {{ row.section|title }} · {{ row.created_at|date:"M j, Y g:i A" }}</summary>
+        <p>Source: {{ row.source }}</p>
+        {% if row.before %}
+          <h3>Before</h3>
+          {% include 'core/activity_fields.html' with fields=row.before.items only %}
+        {% endif %}
+        {% if row.after %}
+          <h3>After</h3>
+          {% include 'core/activity_fields.html' with fields=row.after.items only %}
+        {% endif %}
+      </details>
+    {% empty %}
+      <p>No activity found.</p>
+    {% endfor %}
+  </div>
+</section>
+{% endblock %}

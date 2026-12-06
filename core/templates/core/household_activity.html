@@ -1,0 +1,13 @@
+{% extends "core/base.html" %}
+{% block title %}Household activity · LifeOps{% endblock %}
+{% block content %}
+<header class="flow-heading"><div><a href="{% url 'household_home' household.pk %}">{{ household.name }}</a><h1>Household activity</h1><p>See who changed shared records and when.</p></div></header>
+{% include "core/addon_messages.html" %}
+<section class="panel flow-card">
+<nav class="flow-filters" aria-label="Activity filters"><a href="?"{% if not section %} aria-current="page"{% endif %}>All activity</a>{% for key, label in sections.items %}<a href="?section={{ key }}"{% if key == section %} aria-current="page"{% endif %}>{{ label }}</a>{% endfor %}</nav>
+{% for row in rows %}<article class="flow-row"><div><span class="flow-badge">{{ row.section }}</span> <strong>{{ row.action }} <a href="{{ row.url }}">{{ row.entry.title }}</a></strong><p>{{ row.entry.actor.username|default:"Former member" }} · <time datetime="{{ row.entry.created_at|date:'c' }}">{{ row.entry.created_at|date:"M j, Y · g:i A" }}</time>{% if row.entry.undone_at %} · Undone{% endif %}</p></div>
+{% if row.can_undo %}<form method="post">{% csrf_token %}<input type="hidden" name="entry" value="{{ row.entry.pk }}"><button class="btn compact-button" name="action" value="undo">Undo</button></form>{% endif %}</article>
+{% empty %}<p class="flow-empty">No activity recorded here yet. New changes appear as members use this household.</p>{% endfor %}
+{% include "core/household_pagination.html" %}
+</section>
+{% endblock %}

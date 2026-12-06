@@ -1,0 +1,12 @@
+{% extends "core/base.html" %}
+{% block title %}{{ entry.title|default:"New handbook page" }} · LifeOps{% endblock %}
+{% block content %}
+<header class="flow-heading"><div><a href="{% url 'household_handbook' household.pk %}">← Handbook</a><h1>{{ entry.title|default:"Add handbook page" }}</h1>{% if entry %}<p>{{ entry.get_category_display }}</p>{% endif %}</div>{% if entry and not editing %}<a class="btn" href="?edit=1">Edit page</a>{% endif %}</header>
+{% include "core/addon_messages.html" %}
+{% if editing %}<section class="panel flow-card"><form class="flow-form" method="post">{% csrf_token %}{{ form.as_p }}<button class="btn primary" name="action" value="save">Save page</button>{% if entry %}<a class="btn" href="?">Cancel</a>{% endif %}</form></section>
+{% else %}<div class="flow-layout"><section class="panel flow-card"><h2>Instructions</h2><div class="addon-content">{{ entry.body|linebreaksbr }}</div></section>
+<section class="panel flow-card"><h2>Checklist</h2>{% for step in entry.checklist %}<div class="flow-row"><span{% if step.done %} class="addon-complete"{% endif %}>{{ step.text }}</span><form method="post">{% csrf_token %}<input type="hidden" name="index" value="{{ forloop.counter0 }}"><input type="hidden" name="step" value="{{ step.text }}"><input type="hidden" name="done" value="{{ step.done|yesno:'no,yes' }}"><button class="btn compact-button" name="action" value="toggle">{% if step.done %}Reopen{% else %}Done{% endif %}</button></form></div>
+{% empty %}<p class="flow-empty">No checklist steps.</p>{% endfor %}</section></div>
+{% if can_remove %}<details class="flow-menu flow-spaced"><summary>Remove this page</summary><p>Existing guest snapshots remain available until their links expire or are revoked.</p><form method="post">{% csrf_token %}<button class="btn danger" name="action" value="delete">Delete handbook page</button></form></details>{% endif %}
+{% endif %}
+{% endblock %}

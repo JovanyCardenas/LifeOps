@@ -1,0 +1,37 @@
+{% extends "core/base.html" %}
+{% block title %}Away mode · {{ household.name }}{% endblock %}
+{% block content %}
+<header class="flow-heading"><div><a href="{% url 'household_home' household.pk %}">{{ household.name }}</a><h1>Away mode</h1><p>Plan coverage for individual chore dates while you’re away.</p></div><a class="btn" href="{% url 'household_week' household.pk %}">Weekly review</a></header>
+{% include "core/addon_messages.html" %}
+<div class="flow-layout">
+<div class="flow-stack">
+<section class="panel flow-card"><h2>Upcoming away dates</h2>
+{% for row in periods %}<article class="addon-group">
+  <div class="flow-row"><div><strong>{{ row.period.member.username }}</strong><p>{{ row.period.starts_on|date:"M j" }}–{{ row.period.ends_on|date:"M j, Y" }}{% if row.period.note %} · {{ row.period.note }}{% endif %}</p></div>
+  {% if row.period.member_id == user.pk %}<div class="flow-actions"><a class="btn compact-button" href="?edit={{ row.period.pk }}">Edit dates</a><form method="post">{% csrf_token %}<input type="hidden" name="period" value="{{ row.period.pk }}"><button class="btn compact-button" name="action" value="remove">Remove dates</button></form></div>{% endif %}</div>
+  {% for chore_row in row.chores %}<div class="flow-row"><div><strong>{{ chore_row.chore.title }}</strong><p>{{ chore_row.due|date:"M j" }}{% if chore_row.planned %} · Upcoming rotation{% endif %}</p></div>
+    {% if chore_row.existing %}<span class="flow-badge">{{ chore_row.existing.get_status_display }}</span>
+    {% elif chore_row.people %}<form method="post" class="flow-actions">{% csrf_token %}
+      <input type="hidden" name="period" value="{{ row.period.pk }}"><input type="hidden" name="chore" value="{{ chore_row.chore.pk }}"><input type="hidden" name="due" value="{{ chore_row.due|date:'Y-m-d' }}"><input type="hidden" name="planned" value="{{ chore_row.planned|yesno:'1,0' }}">
+      <label>Available member <select name="recipient">{% for person in chore_row.people %}<option value="{{ person.pk }}">{{ person.username }}{% if forloop.first %} (suggested){% endif %}</option>{% endfor %}</select></label>
+      <button class="btn compact-button" name="action" value="request">Request coverage</button></form>
+    {% else %}<span class="flow-badge">No available member</span>{% endif %}</div>
+  {% endfor %}
+</article>{% empty %}<p class="flow-empty">No upcoming away dates.</p>{% endfor %}
+</section>
+<section class="panel flow-card"><h2>Coverage requests</h2>
+{% for row in requests %}<div class="flow-row"><div><strong>{{ row.chore.title }}</strong><p>{{ row.due_on|date:"M j, Y" }} · {{ row.requester.username }} → {{ row.recipient.username }}</p></div><span class="flow-badge">{{ row.get_status_display }}</span>
+  {% if row.status == "pending" %}<form method="post" class="flow-actions">{% csrf_token %}<input type="hidden" name="coverage" value="{{ row.pk }}">
+    {% if row.recipient_id == user.pk %}<button class="btn primary compact-button" name="action" value="accept">Accept</button><button class="btn compact-button" name="action" value="decline">Decline</button>{% endif %}
+    {% if owner or row.requester_id == user.pk %}<button class="btn compact-button" name="action" value="cancel">Cancel request</button>{% endif %}
+  </form>{% elif row.status == "accepted" %}
+    {% if owner or row.requester_id == user.pk or row.original_assignee_id == user.pk or row.recipient_id == user.pk %}
+    <details class="flow-menu"><summary>Cancel coverage</summary><p>The original assignment is restored if the chore is still open and unchanged.</p><form method="post">{% csrf_token %}<input type="hidden" name="coverage" value="{{ row.pk }}"><button class="btn compact-button" name="action" value="cancel">Confirm cancellation</button></form></details>
+    {% endif %}
+  {% endif %}
+</div>{% empty %}<p class="flow-empty">No coverage requests yet.</p>{% endfor %}
+</section></div>
+<section class="panel flow-card"><h2>{% if editing %}Edit your dates{% else %}Add your away dates{% endif %}</h2>
+<form method="post" class="flow-form" action="{% url 'household_away' household.pk %}">{% csrf_token %}{% if editing %}<input type="hidden" name="period" value="{{ editing.pk }}">{% endif %}{{ form.as_p }}<button class="btn primary" name="action" value="save">Save dates</button></form>
+</section></div>
+{% endblock %}

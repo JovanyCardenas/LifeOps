@@ -1,0 +1,65 @@
+{% load static %}
+<section class="panel">
+  <h2>Account directory</h2>
+  <form class="admin-filter" method="get">
+    <input type="hidden" name="tab" value="accounts">
+    <label>Find an account<input name="q" type="search" value="{{ q }}" maxlength="120" placeholder="{% if user.is_superuser %}Username or email{% else %}Username{% endif %}"></label>
+    <label>Role<select name="role"><option value="">All roles</option><option value="member"{% if role == "member" %} selected{% endif %}>Member</option><option value="staff"{% if role == "staff" %} selected{% endif %}>Staff</option><option value="superuser"{% if role == "superuser" %} selected{% endif %}>Superuser</option></select></label>
+    <label>Status<select name="state"><option value="">All statuses</option><option value="active"{% if state == "active" %} selected{% endif %}>Active</option><option value="suspended"{% if state == "suspended" %} selected{% endif %}>Suspended</option></select></label>
+    <button class="btn primary">Apply</button>
+    {% if q or role or state %}<a class="btn" href="?tab=accounts">Clear</a>{% endif %}
+  </form>
+  <p class="admin-result-count">{{ directory.paginator.count }} matching account{{ directory.paginator.count|pluralize }}</p>
+  {% for account in directory %}
+    <article class="admin-account-row">
+      <div><strong>{{ account.username }}</strong>
+        {% if user.is_superuser and account.email %}<span>{{ account.email }}</span>{% endif %}
+        <small>{% if account.is_superuser %}Superuser{% elif account.is_staff %}Staff{% else %}Member{% endif %} · {% if account.is_active %}Active{% else %}Suspended{% endif %} · Joined {{ account.date_joined|date:"M j, Y" }}</small>
+      </div>
+      {% if user.is_superuser and not account.is_staff and not account.is_superuser %}
+        <div class="workflow-actions">
+          {% if account.is_active %}
+            <form action="{% url 'site_preview' %}" method="post">{% csrf_token %}<input type="hidden" name="username" value="{{ account.username }}"><button class="btn compact-button">View as</button></form>
+          {% endif %}
+          <details>
+            <summary>{% if account.is_active %}Suspend{% else %}Restore{% endif %}</summary>
+            <form method="post" action="{% url 'site_account_status' account.pk %}">{% csrf_token %}
+              <button class="btn compact-button{% if account.is_active %} danger-link{% endif %}" name="action" value="{% if account.is_active %}suspend{% else %}restore{% endif %}">{% if account.is_active %}Suspend{% else %}Restore{% endif %} {{ account.username }}</button>
+            </form>
+          </details>
+        </div>
+      {% endif %}
+    </article>
+  {% empty %}<p class="admin-empty">No accounts match these filters.</p>{% endfor %}
+  {% include "core/household_pagination.html" with page=directory %}
+  {% if preview_target %}
+    <div class="admin-account-row"><p>Active preview: {{ preview_target.username }} · {% if preview_editing %}Edit mode{% else %}Read-only{% endif %}</p>
+      <form action="{% url 'site_preview' %}" method="post">{% csrf_token %}<button class="btn" name="action" value="stop">End preview</button></form>
+    </div>
+  {% endif %}
+</section>
+<section class="panel" id="invitations">
+  <h2>Account invitations</h2>
+  {% if invite_url %}
+    <div class="admin-invite"><p>Copy the single-use link. It expires in seven days.</p>
+    <label class="visually-hidden" for="share-url">Invite link</label><input id="share-url" value="{{ invite_url }}" readonly>
+    <div class="form-actions"><button class="btn" type="button" data-copy-display hidden>Copy link</button></div>
+    <p role="status" data-copy-feedback></p><script src="{% static 'core/js/display_copy.js' %}" defer></script></div>
+  {% endif %}
+  <form method="post" action="{% url 'site_invite' %}" class="admin-filter">{% csrf_token %}
+    <div>{{ invite_form.email.as_field_group }}</div>
+    <label>Role<select name="role"><option value="member">Member</option>{% if user.is_superuser %}<option value="staff">Staff</option>{% endif %}</select></label>
+    <button class="btn primary">Create invitation</button>
+  </form>
+  {% for invitation in invites %}
+    <div class="admin-account-row">
+      <div><strong>{{ invitation.get_role_display }} invitation</strong>
+      <small>{% if invitation.claimed_at %}Used{% elif invitation.revoked_at %}Revoked{% elif invitation.expires_at <= now %}Expired{% else %}Pending · Expires {{ invitation.expires_at|date:"M j, Y" }}{% endif %}</small></div>
+      {% if not invitation.claimed_at and not invitation.revoked_at and invitation.expires_at > now %}
+        {% if user.is_superuser or invitation.role == "member" %}
+          <form method="post" action="{% url 'site_invite_revoke' invitation.pk %}">{% csrf_token %}<button class="btn compact-button">Revoke</button></form>
+        {% endif %}
+      {% endif %}
+    </div>
+  {% empty %}<p class="admin-empty">No invitations yet.</p>{% endfor %}
+</section>

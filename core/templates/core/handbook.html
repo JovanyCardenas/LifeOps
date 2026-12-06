@@ -1,0 +1,14 @@
+{% extends "core/base.html" %}
+{% block title %}Handbook · {{ household.name }}{% endblock %}
+{% block content %}
+<header class="flow-heading"><div><a href="{% url 'household_home' household.pk %}">{{ household.name }}</a><h1>Household handbook</h1><p>Instructions, contacts and checklists for your household.</p></div><div class="flow-actions">{% if owner %}<a class="btn" href="{% url 'household_handbook_links' household.pk %}">Guest links</a>{% endif %}<a class="btn primary" href="{% url 'household_handbook_add' household.pk %}">Add page</a></div></header>
+<section class="panel flow-card flow-spaced"><form class="addon-filter" method="get" role="search">
+<label>Find a handbook page <input type="search" name="q" value="{{ query }}" maxlength="120" placeholder="Title or content"></label>
+<label>Category <select name="category"><option value="">All categories</option>{% for key, label in categories %}<option value="{{ key }}"{% if key == category %} selected{% endif %}>{{ label }}</option>{% endfor %}</select></label><button class="btn primary">Search</button>
+{% if query or category %}<a class="btn" href="?">Clear</a>{% endif %}</form></section>
+<div class="addon-grid">
+{% for entry in entries %}<article class="panel flow-card"><span class="flow-badge">{{ entry.get_category_display }}</span><h2><a href="{% url 'household_handbook_entry' household.pk entry.pk %}">{{ entry.title }}</a></h2><p>{{ entry.body|truncatechars:175 }}</p>
+{% if entry.checklist %}<small class="muted">{{ entry.checklist|length }} checklist step{{ entry.checklist|length|pluralize }}</small>{% endif %}</article>
+{% empty %}<p class="panel flow-empty">No handbook pages match this view.</p>{% endfor %}</div>
+{% include "core/household_pagination.html" with page=entries %}
+{% endblock %}
