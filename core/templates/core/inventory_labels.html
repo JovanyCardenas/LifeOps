@@ -1,0 +1,16 @@
+{% extends "core/base.html" %}{% load static %}
+{% block title %}Inventory QR labels · LifeOps{% endblock %}
+{% block content %}
+<header class="flow-heading labels-controls"><div>{% if household %}<a href="{% url 'household_section' household.pk 'inventory' %}">← Household inventory</a>{% else %}<a href="{% url 'module_list' 'inventory' %}">← Personal inventory</a>{% endif %}<h1>Inventory QR labels</h1><p>Scan a label to open the item and its maintenance record after signing in.</p></div>{% if printed %}<button class="btn primary" type="button" data-print-labels>Print labels</button>{% endif %}</header>
+<div class="flow-stack">
+{% if printed %}<section class="panel flow-card print-labels labels-{{ size }}" aria-label="Printable inventory labels">
+{% for row in printed %}<article class="inventory-label"><img src="{{ row.qr }}" width="112" height="112" alt="QR code for {{ row.item.name }}"><div><strong>{{ row.item.name }}</strong>{% if row.item.location %}<small>{{ row.item.location }}</small>{% endif %}<small>LifeOps{% if household %} · {{ household.name }}{% endif %}</small></div></article>{% endfor %}</section>{% endif %}
+<section class="panel flow-card labels-controls"><h2>Choose items</h2><p class="muted">Printed links open at {{ origin }}. Use a LifeOps address that your scanning device can reach.</p>
+<form method="get" class="addon-filter" role="search"><label>Find by name or location <input name="q" type="search" value="{{ query }}" maxlength="120"></label><button class="btn">Search</button></form>
+<form method="post" class="flow-form">{% csrf_token %}
+{% for item in rows %}<div class="flow-row"><label><input type="checkbox" name="item" value="{{ item.pk }}"{% for row in printed %}{% if item.pk == row.item.pk %} checked{% endif %}{% endfor %}> {{ item.name }}{% if item.location %} · {{ item.location }}{% endif %}</label></div>{% empty %}<p class="flow-empty">No inventory items match.</p>{% endfor %}
+{% if rows %}<div class="addon-filter flow-spaced"><label>Label size <select name="size"><option value="standard"{% if size == "standard" %} selected{% endif %}>Standard</option><option value="compact"{% if size == "compact" %} selected{% endif %}>Compact</option></select></label><button class="btn primary">Preview selected labels</button></div>{% endif %}</form>
+{% include "core/household_pagination.html" with page=rows %}
+</section></div>
+<script src="{% static 'core/js/inventory_labels.js' %}" defer></script>
+{% endblock %}

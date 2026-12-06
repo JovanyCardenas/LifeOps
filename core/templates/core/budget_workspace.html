@@ -1,0 +1,77 @@
+{% extends "core/base.html" %}
+{% block title %}Budget · LifeOps{% endblock %}
+{% block content %}
+<header class="page-heading">
+  <div><h1>Budget</h1><p>{{ month|date:"F Y" }}</p></div>
+  <div class="heading-actions food-actions">
+    <a class="btn" href="{% url 'recurring_expense_add' %}">Add recurring expense</a>
+    <a class="btn primary" href="{% url 'module_add' 'budget' %}">Add category</a>
+  </div>
+</header>
+<div class="page-toolbar">
+  <nav class="view-tabs" aria-label="Budget months">
+    <a href="?month={{ previous_month|date:'Y-m-d' }}{% if over_only %}&amp;filter=over{% endif %}">Previous month</a>
+    <a href="?month={{ today|date:'Y-m-d' }}{% if over_only %}&amp;filter=over{% endif %}">This month</a>
+    <a href="?month={{ next_month|date:'Y-m-d' }}{% if over_only %}&amp;filter=over{% endif %}">Next month</a>
+  </nav>
+  <a href="{% url 'connected_activity' %}?section=budget">Budget activity</a>
+</div>
+<dl class="metrics budget-metrics">
+  <div class="metric"><dt>Recorded expenses</dt><dd>${{ spent_total|floatformat:2 }}</dd></div>
+  <div class="metric"><dt>Current monthly limits</dt><dd>${{ limit_total|floatformat:2 }}</dd></div>
+  <div class="metric"><dt>Remaining against current limits</dt><dd{% if remaining < 0 %} class="status-alert"{% endif %}>${{ remaining|floatformat:2 }}</dd></div>
+</dl>
+<div class="page-toolbar">
+  <h2>Categories</h2>
+  <nav class="view-tabs" aria-label="Budget categories">
+    <a href="?month={{ month|date:'Y-m-d' }}"{% if not over_only %} aria-current="true"{% endif %}>All categories</a>
+    <a href="?month={{ month|date:'Y-m-d' }}&amp;filter=over"{% if over_only %} aria-current="true"{% endif %}>Over limit</a>
+  </nav>
+</div>
+<div class="budget-cards">
+  {% for row in rows %}
+    <section class="panel budget-card">
+      <h3>{{ row.category.name }}</h3>
+      <div class="budget-line"><strong>${{ row.spent|floatformat:2 }}</strong><span>of ${{ row.category.monthly_limit|floatformat:2 }}</span></div>
+      <progress value="{{ row.progress }}" max="100" aria-label="{{ row.category.name }} spending against limit"{% if row.remaining < 0 %} class="over-budget"{% endif %}></progress>
+      <p>{% if row.remaining < 0 %}<strong class="status-alert">Over limit by ${{ row.remaining|floatformat:2|cut:"-" }}</strong>{% else %}${{ row.remaining|floatformat:2 }} left{% endif %}</p>
+      {% if row.adjustment %}
+        <p class="muted">Undated balance adjustment ${{ row.adjustment|floatformat:2 }}
+          {% if row.category.over_limit and not row.spent %} · Over limit by ${{ row.category.over_limit|floatformat:2 }} on the running balance{% endif %}
+        </p>
+      {% endif %}
+      <div class="heading-actions food-actions">
+        <a class="btn" href="{% url 'finance_event' 'budget' row.category.pk %}{% if month != today %}?month={{ month|date:'Y-m-d' }}{% endif %}">Record expense</a>
+        <a class="btn" href="{% url 'module_edit' 'budget' row.category.pk %}">Edit category</a>
+        <a class="danger-link" href="{% url 'module_delete' 'budget' row.category.pk %}">Delete</a>
+      </div>
+    </section>
+  {% empty %}
+    <div class="panel empty-state">{% if over_only %}No categories are over their limits this month.{% else %}Add your first category to set a spending limit.{% endif %}</div>
+  {% endfor %}
+</div>
+<section class="panel budget-ledger" aria-labelledby="recurring-heading">
+  <h2 id="recurring-heading">Recurring expenses</h2>
+  {% for rule in recurring_expenses %}
+    <article class="budget-line">
+      <div><strong>{{ rule.name }}</strong>
+        <span>{{ rule.category.name }} · {{ rule.get_frequency_display }} · {% if rule.active %}Next {{ rule.next_due|date:"M j, Y" }}{% else %}Paused{% endif %}</span>
+      </div>
+      <div><strong>{{ rule.amount|floatformat:2 }} USD</strong> · <a href="{% url 'recurring_expense_edit' rule.pk %}">Edit</a></div>
+    </article>
+  {% empty %}
+    <p>Schedule rent, subscriptions, or other regular expenses.</p>
+  {% endfor %}
+</section>
+<section class="panel budget-ledger" aria-labelledby="expenses-heading">
+  <h2 id="expenses-heading">Expenses for {{ month|date:"F Y" }}</h2>
+  {% for expense in expenses %}
+    <article class="budget-line">
+      <div><strong>{{ expense.category }}</strong><span>{{ expense.date }}{% if expense.recurring_expense %} · Recurring{% endif %}{% if expense.note %} · {{ expense.note }}{% endif %}</span></div>
+      <strong>${{ expense.amount|floatformat:2 }}</strong>
+    </article>
+  {% empty %}
+    <p>No dated expenses recorded this month.</p>
+  {% endfor %}
+</section>
+{% endblock %}

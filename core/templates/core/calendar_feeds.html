@@ -1,0 +1,26 @@
+{% extends "core/base.html" %}
+{% load static %}
+{% block title %}Calendar subscriptions · LifeOps{% endblock %}
+{% block content %}
+<header class="flow-heading"><div><a href="{% url 'workspace_settings' %}">Settings</a><h1>Calendar subscriptions</h1><p>Subscribe from your calendar app using a private URL. Refresh frequency depends on the calendar app.</p></div></header>
+{% if share_url %}
+<section class="panel display-credentials flow-card"><h2>Subscription URL</h2><p>Anyone with this link can read the selected calendar.</p>
+  <label class="visually-hidden" for="share-url">Calendar link</label><input id="share-url" value="{{ share_url }}" readonly>
+  <div class="form-actions"><button class="btn" type="button" data-copy-display hidden>Copy link</button></div>
+  <p role="status" data-copy-feedback></p><script src="{% static 'core/js/display_copy.js' %}" defer></script>
+</section>
+{% endif %}
+<div class="flow-layout">
+  <section class="panel flow-card"><h2>Saved subscriptions</h2>
+    {% for feed in feeds %}
+      <div class="flow-row"><div><strong>{{ feed.name }}</strong><small>{{ feed.household.name|default:"Personal" }}{% if feed.category %} · {{ feed.category }}{% endif %}</small><p><span class="flow-badge">{% if feed.revoked_at %}Revoked{% else %}Active{% endif %}</span></p></div>
+        {% if not feed.revoked_at %}<form class="workflow-actions" method="post">{% csrf_token %}<input name="feed" type="hidden" value="{{ feed.pk }}">
+        <a class="btn compact-button" href="?show={{ feed.pk }}">View link</a><details class="flow-menu"><summary>Manage</summary><div class="flow-actions"><button class="btn compact-button" name="action" value="rotate">Rotate link</button><button class="btn compact-button danger-link" name="action" value="revoke">Revoke</button></div></details></form>{% endif %}
+      </div>
+    {% empty %}<p class="flow-empty">No calendar subscriptions yet.</p>{% endfor %}
+  </section>
+  <section class="panel flow-card"><h2>Create a subscription</h2><form method="post" class="flow-form">{% csrf_token %}{{ form.as_p }}
+    <button class="btn primary" name="action" value="create">Create link</button></form>
+  </section>
+</div>
+{% endblock %}

@@ -2,12 +2,12 @@ from django.core.exceptions import ValidationError
 from django.db import transaction
 from django.utils import timezone
 
-from .models import ActivityEntry, Recipe, RecipeIngredient, RecipeStep
+from .models import ActivityEntry, NUTRITION_FIELDS, Recipe, RecipeIngredient, RecipeStep
 
 
 RECIPE_FIELDS = (
     "title", "description", "servings", "prep_minutes", "cook_minutes",
-    "equipment", "notes", "source_url",
+    "equipment", "notes", "source_url", *NUTRITION_FIELDS,
 )
 INGREDIENT_FIELDS = ("name", "amount", "unit", "preparation", "optional")
 STEP_FIELDS = ("instruction", "timer_minutes")
@@ -55,7 +55,7 @@ def save_recipe(*, user, values, ingredients, steps, recipe_id=None,
     if not isinstance(values, dict) or set(values) - set(RECIPE_FIELDS):
         raise ValidationError("Invalid recipe fields.")
     for field, value in values.items():
-        if field in ("servings", "prep_minutes", "cook_minutes"):
+        if field in ("servings", "prep_minutes", "cook_minutes", *NUTRITION_FIELDS):
             valid = value is None or type(value) is int
         else:
             valid = isinstance(value, str)

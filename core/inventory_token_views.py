@@ -1,7 +1,6 @@
 import hashlib
 import secrets
 
-from django.conf import settings
 from django.contrib.auth.decorators import login_required
 from django.http import Http404
 from django.shortcuts import render, redirect
@@ -12,18 +11,15 @@ from django.views.decorators.http import require_http_methods, require_POST
 from .access_scopes import permission_rows, scopes_from_form
 
 from .models import InventoryAccessToken
-
-
-def check_token_settings_access(user):
-    if user.get_username() == "demo" and not settings.LIFEOPS_ENABLE_DEMO:
-        raise Http404
+from .share_access import may_issue_credentials
 
 
 @never_cache
 @login_required
 @require_http_methods(["GET", "POST"])
 def inventory_tokens(request):
-    check_token_settings_access(request.user)
+    if not may_issue_credentials(request.user):
+        return render(request, "core/credentials_unavailable.html", {"feature": "Connected-tool tokens"})
     raw_token = None
     error = None
     selected_scopes = ["inventory:read"]
@@ -65,7 +61,8 @@ def inventory_tokens(request):
 @login_required
 @require_POST
 def revoke_inventory_token(request, pk):
-    check_token_settings_access(request.user)
+    if not may_issue_credentials(request.user):
+        raise Http404
     updated = InventoryAccessToken.objects.filter(
         user=request.user,
         pk=pk,
@@ -78,7 +75,8 @@ def revoke_inventory_token(request, pk):
 @login_required
 @require_POST
 def update_inventory_token_permissions(request, pk):
-    check_token_settings_access(request.user)
+    if not may_issue_credentials(request.user):
+        raise Http404
 
     updated = InventoryAccessToken.objects.filter(
         user=request.user,

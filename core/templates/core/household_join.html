@@ -1,0 +1,11 @@
+{% extends "core/base.html" %}
+{% block title %}Join a household · LifeOps{% endblock %}
+{% block content %}
+<div class="narrow">
+  <header class="page-heading"><h1>Join {{ household.name }}</h1></header>
+  <section class="panel">
+    <p>{{ household.owner.username }} invited you to this household. Members can see and collaborate on its shared records.</p>
+    <form method="post">{% csrf_token %}<button class="btn primary">Join household</button> <a class="btn" href="{% url 'household_list' %}">Cancel</a></form>
+  </section>
+</div>
+{% endblock %}

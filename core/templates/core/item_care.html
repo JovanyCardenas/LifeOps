@@ -1,0 +1,35 @@
+{% extends "core/base.html" %}
+{% block title %}{{ item }} · {% if expense %}Receipts{% else %}Maintenance{% endif %}{% endblock %}
+{% block content %}
+<header class="flow-heading"><div><a href="{{ back }}">← {% if expense %}Monthly reconciliation{% else %}Inventory{% endif %}</a><h1>{{ item }}</h1><p>{% if expense %}Expense receipts{% else %}Maintenance, warranty and documents{% endif %}</p></div>{% if not expense %}<a class="btn" href="{% if household %}{% url 'household_inventory_labels' household.pk %}{% else %}{% url 'inventory_labels' %}{% endif %}?q={{ item.name|urlencode }}">Print item label</a>{% endif %}</header>
+{% for message in messages %}<p class="panel profile-notice" role="status">{{ message }}</p>{% endfor %}
+<div class="flow-layout">
+<div class="flow-stack">
+{% if plan %}
+<section class="panel flow-card"><h2>Service schedule</h2>{{ service.errors }}
+{% for row in plans %}<div class="flow-row"><div><strong>{{ row.title }}</strong><p>{% if row.due_on %}Due {{ row.due_on|date:"M j, Y" }}{% else %}No upcoming date{% endif %}{% if row.interval_days %} · Every {{ row.interval_days }} days{% endif %}</p>{% if row.notes %}<p>{{ row.notes }}</p>{% endif %}</div></div>
+{% if row.due_on %}<details class="flow-menu"><summary>Log service</summary><form class="flow-form" method="post">{% csrf_token %}<input type="hidden" name="plan" value="{{ row.pk }}"><input type="hidden" name="due" value="{{ row.due_on|date:'Y-m-d' }}"><label>Service notes <textarea name="notes" rows="2" maxlength="1000"></textarea></label><button class="btn" name="action" value="complete">Record service</button></form></details>{% endif %}
+<details class="flow-menu"><summary>Reschedule or pause</summary>
+  <form class="flow-form" method="post">{% csrf_token %}<input type="hidden" name="plan" value="{{ row.pk }}">
+    <label>Task <input name="title" value="{{ row.title }}" required maxlength="120"></label>
+    <label>Due date <input type="date" name="due_on" value="{{ row.due_on|date:'Y-m-d' }}" required></label>
+    <label>Repeat every (days) <input type="number" name="interval_days" min="0" max="3650" value="{{ row.interval_days }}" required></label>
+    <label>Notes <textarea name="notes" rows="2" maxlength="1000">{{ row.notes }}</textarea></label>
+    <button class="btn" name="action" value="reschedule">Save schedule</button>
+    {% if row.due_on %}<button class="btn" name="action" value="pause" formnovalidate>Pause</button>{% endif %}
+  </form>
+</details>
+{% if row.services.all %}<details class="flow-menu"><summary>Service history</summary>{% for entry in row.services.all reversed %}<div class="flow-row"><div><strong>{{ entry.performed_on|date:"M j, Y" }}</strong><p>{{ entry.performed_by.username|default:"Former member" }}{% if entry.notes %} · {{ entry.notes }}{% endif %}</p></div></div>{% endfor %}</details>{% endif %}
+{% empty %}<p class="flow-empty">No maintenance scheduled.</p>{% endfor %}
+</section>
+<section class="panel flow-card"><h2>{% if editing_plan %}Reschedule {{ editing_plan.title }}{% else %}Schedule maintenance{% endif %}</h2><form method="post" class="flow-form">{% csrf_token %}{{ plan.as_p }}{% if editing_plan %}<input type="hidden" name="plan" value="{{ editing_plan.pk }}">{% endif %}<button class="btn primary" name="action" value="{% if editing_plan %}reschedule{% else %}plan{% endif %}">Save schedule</button></form></section>
+{% endif %}
+<section class="panel flow-card"><h2>{% if expense %}Receipts{% else %}Documents{% endif %}</h2>
+{% for row in documents %}<div class="flow-row"><div><a href="{{ row.url }}">{{ row.document.filename }}</a><p>{{ row.document.get_kind_display }} · {{ row.document.created_at|date:"M j, Y" }}</p></div>{% if row.can_remove %}<form method="post" action="{{ row.url }}">{% csrf_token %}<button class="btn compact-button" name="action" value="delete">Remove</button></form>{% endif %}</div>
+{% empty %}<p class="flow-empty">No documents attached.</p>{% endfor %}
+</section></div>
+<div class="flow-stack">
+{% if warranty %}<section class="panel flow-card"><h2>Warranty</h2><form method="post" class="flow-form">{% csrf_token %}{{ warranty.as_p }}<button class="btn primary" name="action" value="warranty">Save warranty</button></form></section>{% endif %}
+<section class="panel flow-card"><h2>Attach a document</h2><form method="post" enctype="multipart/form-data" class="flow-form">{% csrf_token %}{{ upload.as_p }}<button class="btn primary" name="action" value="upload">Upload</button></form></section>
+</div></div>
+{% endblock %}

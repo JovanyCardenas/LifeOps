@@ -47,7 +47,7 @@ def record_data(section, record):
 
     values = {}
     for field in RECORD_FORMS[section].base_fields:
-        value = getattr(record, field)
+        value = record.recipe_id if section == "meals" and field == "recipe" else getattr(record, field)
         if hasattr(value, "isoformat"):
             value = value.isoformat()
         elif value is not None and not isinstance(value, (int, bool, str)):
@@ -72,12 +72,24 @@ def validate_record(section, record):
 def save_record(*, user, section, record, before=None, source="LifeOps",
                 request_id=None, fingerprint="", action=None, event=None):
     before = before or {}
+    if section == "meals" and record.recipe_id and record.recipe.user_id != user.pk:
+        raise ValidationError("Choose one of your saved recipes.")
     validate_record(section, record)
+    if section == "career" and record.status == "applied" and before.get("status") != "applied":
+        if record.applied_on is None:
+            record.applied_on = timezone.localdate()
+    if section == "requirements":
+        if not record.completed:
+            record.completed_at = None
+        elif not before.get("completed"):
+            record.completed_at = timezone.now()
     if section == "messages":
         record.sender = user
         record.save()
     elif before:
-        fields = RECORD_FORMS[section].base_fields
+        fields = tuple(RECORD_FORMS[section].base_fields)
+        if section == "requirements":
+            fields += ("completed_at",)
         record.updated_at = timezone.now()
         updated = records_for(user, section).filter(
             pk=record.pk, updated_at=before["revision"],

@@ -1,0 +1,62 @@
+{% extends "core/base.html" %}
+{% load static %}
+{% block title %}Manage {{ household.name }} · LifeOps{% endblock %}
+{% block content %}
+<header class="page-heading"><div><a href="{% url 'household_home' household.pk %}">{{ household.name }}</a><h1>Household members</h1></div></header>
+{% if share_url %}
+<section class="panel display-credentials">
+  <h2>Invitation link</h2><p>Copy and share this link with one housemate. It can be used once and expires in seven days.</p>
+  <label class="visually-hidden" for="share-url">Invitation link</label><input id="share-url" value="{{ share_url }}" readonly>
+  <div class="form-actions"><button class="btn" type="button" data-copy-display hidden>Copy link</button></div>
+  <p role="status" data-copy-feedback></p>
+  <script src="{% static 'core/js/display_copy.js' %}" defer></script>
+</section>
+{% endif %}
+<div class="household-grid">
+  <section class="panel">
+    <h2>Members</h2>
+    <div class="household-brief"><strong>{{ household.owner.username }}</strong><span>Owner</span></div>
+    {% for membership in members %}
+      <div class="household-inline">
+        <span>{{ membership.user.username }}</span>
+        <details>
+          <summary>Remove</summary>
+          <form action="{% url 'household_remove_member' household.pk membership.pk %}" method="post">
+            {% csrf_token %}<button class="btn danger compact-button">Remove {{ membership.user.username }}</button>
+          </form>
+        </details>
+      </div>
+    {% endfor %}
+  </section>
+  <section class="panel">
+    <h2>Invite a housemate</h2>
+    {% if can_issue %}
+      <form action="{% url 'household_invite_create' household.pk %}" method="post">
+        {% csrf_token %}
+        {% if issue_error %}<p class="field-error" role="alert">{{ issue_error }}</p>{% endif %}
+        <div class="field"><label for="invite-label">Invitation label (optional)</label><input id="invite-label" name="label" maxlength="100"></div>
+        <button class="btn primary">Create invite link</button>
+      </form>
+    {% else %}<p>Use a personal account to issue invite links.</p>{% endif %}
+  </section>
+  <section class="panel">
+    <h2>Invitation history</h2>
+    {% for invite in invites %}
+      <div class="household-inline">
+        <div class="household-brief">
+          <strong>{{ invite.label|default:"Invite" }}</strong>
+          <span>{% if invite.accepted_at %}Accepted{% if invite.accepted_by %} by {{ invite.accepted_by.username }}{% endif %}
+            {% elif invite.revoked_at %}Revoked{% elif invite.expires_at < now %}Expired{% else %}Expires {{ invite.expires_at|date:"M j, g:i A" }}{% endif %}</span>
+        </div>
+        {% if not invite.accepted_at and not invite.revoked_at and invite.expires_at >= now %}
+          <form action="{% url 'household_invite_revoke' household.pk invite.pk %}" method="post">{% csrf_token %}<button class="btn compact-button">Revoke</button></form>
+        {% endif %}
+      </div>
+    {% empty %}<p class="muted">No invites yet.</p>{% endfor %}
+  </section>
+  <section class="panel">
+    <h2>Household details</h2>
+    <form method="post">{% csrf_token %}{{ form.as_p }}<button class="btn">Save household</button></form>
+  </section>
+</div>
+{% endblock %}

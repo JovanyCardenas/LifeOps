@@ -1,0 +1,6 @@
+{% extends "core/base.html" %}
+{% block title %}{{ item.name }} · Pantry details{% endblock %}
+{% block content %}
+<header class="flow-heading"><div><a href="{% url 'module_list' 'pantry' %}">← Pantry</a><h1>{{ item.name }}</h1><p>Barcode details are reused on future scans. Lot code and notes apply to this pantry entry.</p></div></header>
+<section class="panel flow-card"><form method="post" class="flow-form">{% csrf_token %}{{ form.as_p }}<button class="btn primary">Save details</button></form></section>
+{% endblock %}

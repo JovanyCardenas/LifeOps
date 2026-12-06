@@ -1,0 +1,16 @@
+    {% for group in groups %}
+      {% if group.divider and group.links %}
+        <details class="sidebar-group" data-sidebar-group="{{ group.divider.key }}" open>
+          <summary class="nav-label sidebar-divider">
+            {% if group.divider.label %}{{ group.divider.label }}
+            {% else %}<span class="visually-hidden">Sidebar sections</span><hr class="sidebar-divider sidebar-divider-line">{% endif %}
+          </summary>
+          {% include "core/sidebar_links.html" with links=group.links %}
+        </details>
+      {% elif group.divider %}
+        {% if group.divider.label %}<div class="nav-label sidebar-divider">{{ group.divider.label }}</div>
+        {% else %}<hr class="sidebar-divider sidebar-divider-line">{% endif %}
+      {% else %}
+        {% include "core/sidebar_links.html" with links=group.links %}
+      {% endif %}
+    {% endfor %}

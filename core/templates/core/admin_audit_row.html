@@ -1,0 +1,4 @@
+<article class="admin-account-row">
+  <div><strong>{{ entry.action }}</strong><small>{{ entry.actor.username|default:"Former account" }}{% if entry.details %} · {{ entry.details }}{% endif %}</small></div>
+  <time datetime="{{ entry.created_at|date:'c' }}">{{ entry.created_at|date:"M j, Y · g:i A" }}</time>
+</article>

@@ -1,0 +1,12 @@
+{% extends "core/base.html" %}
+{% block title %}Delete household entry · LifeOps{% endblock %}
+{% block content %}
+<div class="narrow">
+  <header class="page-heading"><h1>Delete {{ entry }}?</h1></header>
+  <form method="post" class="panel">{% csrf_token %}
+    <button class="btn danger">Delete</button>
+    {% if tab == "chat" %}<a class="btn" href="{% url 'household_chat' household.pk %}">Cancel</a>
+    {% else %}<a class="btn" href="{% url 'household_section' household.pk tab %}">Cancel</a>{% endif %}
+  </form>
+</div>
+{% endblock %}

@@ -1,0 +1,15 @@
+{% extends "core/base.html" %}
+{% block title %}Recurring expense · LifeOps{% endblock %}
+{% block content %}
+<div class="narrow">
+  <header class="page-heading"><h1>{% if rule %}Edit{% else %}Add{% endif %} recurring expense</h1></header>
+  <form class="panel" method="post">
+    {% csrf_token %}
+    {{ form.as_p }}
+    <div class="form-actions">
+      <button class="btn primary">Save recurring expense</button>
+      <a class="btn" href="{% url 'module_list' 'budget' %}">Cancel</a>
+    </div>
+  </form>
+</div>
+{% endblock %}

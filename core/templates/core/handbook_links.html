@@ -1,0 +1,12 @@
+{% extends "core/base.html" %}
+{% load static %}
+{% block title %}Handbook guest links · {{ household.name }}{% endblock %}
+{% block content %}
+<header class="flow-heading"><div><a href="{% url 'household_handbook' household.pk %}">← Handbook</a><h1>Guest links</h1><p>Share selected read-only pages with visitors or pet sitters.</p></div></header>
+{% if share_url %}<section class="panel flow-card flow-spaced"><h2>Guest link created</h2><p>Copy it now. Anyone with this link can read the selected snapshot until it expires or you revoke it.</p><label class="visually-hidden" for="share-url">Guest link</label><input id="share-url" value="{{ share_url }}" readonly><button class="btn" type="button" data-copy-display hidden>Copy link</button><p role="status" data-copy-feedback></p><script src="{% static 'core/js/display_copy.js' %}" defer></script></section>{% endif %}
+<div class="flow-layout">
+<section class="panel flow-card"><h2>Manage links</h2>{% for link in links %}<div class="flow-row"><div><strong>{{ link.label }}</strong><p>{{ link.pages|length }} selected pages · {% if link.revoked_at %}Revoked{% elif link.expires_at <= now %}Expired{% else %}Expires {{ link.expires_at|date:"M j, Y" }}{% endif %}</p></div>
+{% if not link.revoked_at and link.expires_at > now %}<form method="post">{% csrf_token %}<input type="hidden" name="link" value="{{ link.pk }}"><button class="btn compact-button" name="action" value="revoke">Revoke</button></form>{% endif %}</div>{% empty %}<p class="flow-empty">No guest links yet.</p>{% endfor %}</section>
+<section class="panel flow-card"><h2>Create a guest link</h2><p class="muted">Links share a copy of the selected pages as they are right now. Create a new link to share later changes.</p>
+<form class="flow-form" method="post">{% csrf_token %}{{ form.as_p }}<button class="btn primary" name="action" value="create">Create guest link</button></form></section></div>
+{% endblock %}

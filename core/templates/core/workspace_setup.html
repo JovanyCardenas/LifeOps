@@ -1,0 +1,16 @@
+{% extends "core/base.html" %}
+{% block title %}Set up LifeOps{% endblock %}
+{% block content %}<div class="narrow-wide">
+<header class="flow-heading"><div><a href="{% url 'workspace_settings' %}">Settings</a><h1>Set up your workspace</h1><p>Choose how you plan to use LifeOps. Any sidebar choices you already saved will stay in place.</p></div></header>
+{% if mode %}<section class="panel flow-card"><h2>Start with a first task</h2>
+{% if mode == "household" %}<p>Create a household, then open Members and invites to invite a housemate.</p>
+{% elif mode == "both" %}<p>Open the dashboard to plan a meal, or choose Households from the sidebar to create a shared space.</p>
+{% else %}<p>Start by adding a meal to this week’s planner.</p>{% endif %}
+<form class="flow-actions" method="post">{% csrf_token %}<input type="hidden" name="mode" value="{{ mode }}">{% if mode != "household" %}<button class="btn primary" name="confirm" value="meal">Plan a meal</button>{% endif %}
+{% if mode != "personal" %}<button class="btn{% if mode == 'household' %} primary{% endif %}" name="confirm" value="household">Open household setup</button>{% endif %}
+<button class="btn" name="confirm" value="dashboard">Finish setup</button><a class="btn" href="{% url 'workspace_setup' %}">Back</a></form></section>
+{% else %}<div class="addon-grid">
+{% for key, choice in modes.items %}{% if key == "personal" or "households" not in disabled_features %}
+<section class="panel flow-card"><h2>{{ choice.0 }}</h2><p>{{ choice.1 }}</p><form method="post">{% csrf_token %}<button class="btn primary" name="mode" value="{{ key }}">Choose {{ choice.0 }}</button></form></section>{% endif %}{% endfor %}
+</div><form method="post" class="flow-spaced">{% csrf_token %}<button class="btn" name="mode" value="skip">Set up later</button></form>{% endif %}
+</div>{% endblock %}

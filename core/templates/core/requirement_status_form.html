@@ -1,0 +1,8 @@
+<form method="post" action="{% url 'requirement_status' requirement.pk %}">
+  {% csrf_token %}
+  {% if return_to %}<input type="hidden" name="return_to" value="{{ return_to }}">{% endif %}
+  <button class="btn compact-button" name="status" value="{% if requirement.completed %}reopen{% else %}complete{% endif %}"
+          aria-label="{% if requirement.completed %}Reopen{% else %}Complete{% endif %} {{ requirement.title }}">
+    {% if requirement.completed %}Reopen{% else %}Complete{% endif %}
+  </button>
+</form>

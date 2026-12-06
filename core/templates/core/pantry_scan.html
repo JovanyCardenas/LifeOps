@@ -1,0 +1,23 @@
+{% extends "core/base.html" %}{% load static %}
+{% block title %}Scan pantry barcodes · LifeOps{% endblock %}
+{% block content %}
+<header class="flow-heading"><div><a href="{% url 'module_list' 'pantry' %}">← Pantry</a><h1>Scan pantry barcodes</h1><p>Scan your groceries, check the amounts, then save them together.</p></div></header>
+{% if error %}<p role="alert">{{ error }}</p>{% endif %}
+{% if rows %}
+<form class="flow-stack flow-form" method="post">{% csrf_token %}{{ rows.management_form }}{{ rows.non_form_errors }}<input type="hidden" name="batch" value="{{ batch }}">
+{% for row in rows %}<section class="panel flow-card"><h2>{{ row.name.value|default:"New product" }}</h2><p class="muted">Barcode {{ row.barcode.value }}</p>{{ row.barcode }}{{ row.barcode.errors }}
+<div class="addon-grid">{{ row.name.as_field_group }}{{ row.quantity.as_field_group }}{{ row.location.as_field_group }}{{ row.printed_date.as_field_group }}</div>
+<details class="flow-menu flow-spaced"{% if row.errors %} open{% endif %}><summary>Product and package details</summary><div class="addon-grid">{{ row.brand.as_field_group }}{{ row.category.as_field_group }}{{ row.package_size.as_field_group }}{{ row.allergens.as_field_group }}{{ row.lot_code.as_field_group }}{{ row.notes.as_field_group }}</div></details></section>{% endfor %}
+<div class="flow-actions"><button class="btn primary" name="action" value="save">Save batch to pantry</button><a class="btn" href="{% url 'pantry_scan' %}">Start over</a></div></form>
+{% else %}
+<div class="flow-layout">
+<section class="panel flow-card"><h2>Camera scanner</h2><p>Scan one package at a time. Move it out of frame before scanning another with the same barcode.</p>
+<video data-pantry-video muted playsinline hidden style="width:100%; max-height:320px; background:#111b2e"></video>
+<div class="flow-actions"><button class="btn primary" type="button" data-start-scan hidden>Start camera</button><button class="btn" type="button" data-stop-scan hidden>Stop camera</button></div>
+<p data-scan-status role="status">Camera scanning needs HTTPS or localhost and camera permission.</p></section>
+<section class="panel flow-card"><h2>Scan queue</h2><p>Use the camera, a barcode reader that types into this field, or enter one barcode per line. Repeated scans count as separate packages.</p>
+<form class="flow-form" method="post">{% csrf_token %}{{ queue.as_p }}<button class="btn primary" name="action" value="review">Review scanned items</button></form></section>
+</div>
+<script src="{% static 'core/js/vendor/zxing-browser.min.js' %}" defer></script><script src="{% static 'core/js/pantry_scan.js' %}" defer></script>
+{% endif %}
+{% endblock %}

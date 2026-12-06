@@ -1,0 +1,58 @@
+{% extends "core/base.html" %}
+{% block title %}{{ application.role }} · LifeOps{% endblock %}
+{% block content %}
+<div class="narrow-wide">
+  <header class="page-heading">
+    <div><a href="{% url 'module_list' 'career' %}">Career</a>
+      <h1>{{ application.role }}</h1>
+      <p>{{ application.company }}{% if application.location %} · {{ application.location }}{% endif %}</p>
+    </div>
+    <div class="heading-actions food-actions">
+      {% if application.posting_url %}<a class="btn" href="{{ application.posting_url }}" rel="noopener noreferrer">Open job posting</a>{% endif %}
+      <a class="btn primary" href="{% url 'module_edit' 'career' application.pk %}">Edit application</a>
+    </div>
+  </header>
+  <div class="career-detail-grid">
+    <section class="panel">
+      <h2>Application details</h2>
+      <dl class="career-details">
+        <div><dt>Stage</dt><dd>{{ application.get_status_display }}</dd></div>
+        <div><dt>Application deadline</dt><dd>{{ application.deadline|date:"M j, Y"|default:"—" }}</dd></div>
+        <div><dt>Date applied</dt><dd>{{ application.applied_on|date:"M j, Y"|default:"—" }}</dd></div>
+        <div><dt>Follow-up date</dt><dd>{{ application.follow_up_on|date:"M j, Y"|default:"—" }}</dd></div>
+      </dl>
+      <form class="career-stage-form" method="post" action="{% url 'career_stage' application.pk %}">
+        {% csrf_token %}
+        <input type="hidden" name="revision" value="{{ application.updated_at.isoformat }}">
+        <label for="application-stage">Move to stage</label>
+        <div class="career-stage-controls">
+          <select id="application-stage" name="status">
+            {% for key, label in statuses %}<option value="{{ key }}"{% if key == application.status %} selected{% endif %}>{{ label }}</option>{% endfor %}
+          </select>
+          <button class="btn">Update stage</button>
+        </div>
+      </form>
+    </section>
+    <section class="panel">
+      <h2>Contact and notes</h2>
+      {% if application.contact_name or application.contact_email %}
+        <p>{{ application.contact_name }}{% if application.contact_name and application.contact_email %}<br>{% endif %}
+          {% if application.contact_email %}<a href="mailto:{{ application.contact_email }}">{{ application.contact_email }}</a>{% endif %}
+        </p>
+      {% endif %}
+      {% if application.notes %}{{ application.notes|linebreaks }}{% else %}<p class="muted">No notes added.</p>{% endif %}
+    </section>
+    <section class="panel career-history">
+      <h2>Stage history</h2>
+      <ol>
+        {% for entry in history %}
+          <li><strong>{{ entry.status }}</strong><time datetime="{{ entry.date|date:'c' }}">{{ entry.date|date:"M j, Y · g:i A" }}</time></li>
+        {% empty %}
+          <li>No stage changes recorded yet.</li>
+        {% endfor %}
+      </ol>
+    </section>
+  </div>
+  <div class="form-actions"><a class="danger-link" href="{% url 'module_delete' 'career' application.pk %}">Delete application</a></div>
+</div>
+{% endblock %}

@@ -1,0 +1,25 @@
+{% load static %}<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#111b2e">
+  <title>Offline · LifeOps</title>
+  <style>
+    :root { color-scheme: light dark; font-family: system-ui, sans-serif; }
+    body { min-height: 100svh; margin: 0; display: grid; place-items: center; }
+    main { max-width: 29rem; padding: 2rem; }
+    img { border-radius: 1rem; }
+    h1 { font-size: 2rem; line-height: 1.1; }
+    p { line-height: 1.55; }
+    a { display: inline-block; padding: .7rem 1.1rem; border-radius: .6rem; font-weight: 700;
+        background: #111b2e; color: #f7f8ff; text-decoration: none; border: 1px solid #5e6591; }
+  </style>
+</head>
+<body><main>
+  <img src="{% static 'core/img/lifeops-mark-v2-192.png' %}" alt="" width="72" height="72">
+  <h1>You’re offline</h1>
+  <p>Reconnect to open LifeOps and access your workspace.</p>
+  <a href="{% url 'today_page' %}">Try again</a>
+</main></body>
+</html>

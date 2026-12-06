@@ -1,0 +1,27 @@
+{% if display.show_household_chores or display.show_household_notes or display.show_household_stock %}
+<div class="display-panels">
+  {% if display.show_household_chores %}
+    <section class="panel"><h2>Open chores</h2><ul>
+      {% for task in display_chores %}
+        <li>{{ task.title }}{% if task.assignee %} · {{ task.assignee.username }}{% endif %}{% if task.due_on %} · {{ task.due_on|date:"M j" }}{% endif %}</li>
+      {% empty %}<li>No chores due.</li>{% endfor %}
+    </ul>
+    {% if display_rotation %}<p><strong>Next rotation</strong></p><ul>
+      {% for turn in display_rotation %}<li>{{ turn.title }} · {{ turn.next }}</li>{% endfor %}
+    </ul>{% endif %}
+    </section>
+  {% endif %}
+  {% if display.show_household_notes %}
+    <section class="panel"><h2>Pinned notes</h2>
+      {% for note in display_notes %}<p><strong>{{ note.title }}</strong> · {{ note.body|truncatechars:180 }}</p>
+      {% empty %}<p>No pinned notes.</p>{% endfor %}
+    </section>
+  {% endif %}
+  {% if display.show_household_stock %}
+    <section class="panel"><h2>Low stock</h2><ul>
+      {% for item in display_stock %}<li>{{ item.name }} · {{ item.quantity|floatformat:"-2" }} {{ item.unit }}</li>
+      {% empty %}<li>Nothing below its reorder threshold.</li>{% endfor %}
+    </ul></section>
+  {% endif %}
+</div>
+{% endif %}

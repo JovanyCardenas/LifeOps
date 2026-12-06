@@ -5,32 +5,40 @@
 {% block content %}
 <div class="page-heading module-heading">
   <div>
-    <span class="eyebrow">LifeOps module</span>
     <h1>{{ module_title }}</h1>
-    <p>Manage your private {{ module_title|lower }} records.</p>
   </div>
-  <a class="btn primary" href="{% url 'module_add' module_key %}">+ Add item</a>
+  <a class="btn primary" href="{% url 'module_add' module_key %}">{{ module_action }}</a>
 </div>
 
-{% if module_key == "inventory" %}
-  <p><a href="{% url 'inventory_activity' %}">Inventory Activity</a></p>
-{% endif %}
-
-{% if module_key == "meals" %}
-  <p><a class="btn ghost" href="{% url 'recipe_list' %}">Recipe library</a></p>
+{% if module_key == "inventory" or module_key == "pantry" %}
+  {% include "core/addon_messages.html" %}
+  <div class="page-toolbar">
+    <a href="{% url 'inventory_activity' %}">Stock activity</a>
+    {% if module_key == "inventory" %}<a class="btn" href="{% url 'inventory_labels' %}">Print QR labels</a>{% endif %}
+    {% if module_key == "pantry" %}<a class="btn primary" href="{% url 'pantry_scan' %}">Scan barcodes</a><a class="btn" href="{% url 'recipe_list' %}?stock=available">Find recipes with my ingredients</a>{% endif %}
+  </div>
+  {% if module_key == "pantry" %}
+    <form method="get" class="panel workspace-search module-tabs">
+      <div><label for="pantry-query">Find food by name or location</label><input id="pantry-query" name="q" type="search" value="{{ pantry_query }}" maxlength="120"></div>
+      {% if selected_filter %}<input type="hidden" name="filter" value="{{ selected_filter }}">{% endif %}
+      <button class="btn">Search</button>
+    </form>
+  {% endif %}
 {% endif %}
 
 {% if module_key == "budget" %}
   <div class="module-summary"><p><strong>Tracked spend</strong> ${{ totals.spent|default_if_none:0|floatformat:2 }}
-    ? <strong>Monthly limits</strong> ${{ totals.limit|default_if_none:0|floatformat:2 }}</p><a href="{% url 'connected_activity' %}?section=budget">Budget activity</a></div>
+    · <strong>Monthly limits</strong> ${{ totals.limit|default_if_none:0|floatformat:2 }}</p><a href="{% url 'connected_activity' %}?section=budget">Budget activity</a></div>
 {% elif module_key == "debt" %}
   <div class="module-summary"><p><strong>Total balance</strong> ${{ totals.balance|default_if_none:0|floatformat:2 }}
-    ? <strong>Recorded minimums</strong> ${{ totals.minimum|default_if_none:0|floatformat:2 }}</p><a href="{% url 'connected_activity' %}?section=debt">Debt activity</a></div>
-{% elif module_key == "meals" %}
-  <nav class="form-actions" aria-label="Meal plan date range">
-    <a href="?range=week"{% if meal_range == "week" %} aria-current="true"{% endif %}>Next 7 days</a>
-    <a href="?range=upcoming"{% if meal_range == "upcoming" %} aria-current="true"{% endif %}>Upcoming</a>
-    <a href="?"{% if not meal_range %} aria-current="true"{% endif %}>All dates</a>
+    · <strong>Recorded minimums</strong> ${{ totals.minimum|default_if_none:0|floatformat:2 }}</p><a href="{% url 'connected_activity' %}?section=debt">Debt activity</a></div>
+{% endif %}
+{% if module_filters %}
+  <nav class="view-tabs module-tabs" aria-label="{{ module_title }} filters">
+    <a href="?{% if pantry_query %}q={{ pantry_query|urlencode }}{% endif %}"{% if not selected_filter %} aria-current="true"{% endif %}>All</a>
+    {% for key, label in module_filters %}
+      <a href="?filter={{ key }}{% if pantry_query %}&amp;q={{ pantry_query|urlencode }}{% endif %}"{% if selected_filter == key %} aria-current="true"{% endif %}>{{ label }}</a>
+    {% endfor %}
   </nav>
 {% endif %}
 <div class="panel table-panel module-records">
@@ -54,30 +62,40 @@
           </div>
 
           <div class="record-meta">
-            {% if item.due_at %}
-              <span>{{ item.due_at|date:'M j, Y g:i A' }}</span>
-            {% elif item.starts_at %}
-              <span>{{ item.starts_at|date:'M j, g:i A' }}</span>
-            {% elif module_key == "meals" %}
-              <span>{{ item.meal_date|date:"D, M j" }} ? {{ item.get_meal_type_display }}{% if item.protein_grams %} ? {{ item.protein_grams }} g protein{% endif %}</span>
-              <a href="{% url 'recipe_list' %}?q={{ item.recipe_name|urlencode }}">Find recipe</a>
+            {% if module_key == "requirements" %}
+              {% if item.completed %}
+                <strong class="status-good">Completed</strong>
+              {% elif item.due_at and item.due_at < today %}
+                <strong class="status-alert">Overdue</strong>
+              {% endif %}
+              {% if item.due_at %}<span>{{ item.due_at|date:'M j, Y g:i A' }}</span>{% endif %}
+            {% elif module_key == "habits" %}
+              <span>{{ item.target_per_week }}× / week · {{ item.current_streak }} current streak</span>
+            {% elif module_key == "career" %}
+              {% if item.deadline %}<span>Deadline {{ item.deadline|date:"M j, Y" }}</span>{% endif %}
             {% elif module_key == "debt" %}
-              <span>${{ item.balance|floatformat:2 }} ? ${{ item.minimum_payment|floatformat:2 }} minimum{% if item.apr %} ? {{ item.apr|floatformat:"-2" }}% APR{% endif %}</span>
+              <span>${{ item.balance|floatformat:2 }} · ${{ item.minimum_payment|floatformat:2 }} minimum{% if item.apr %} · {{ item.apr|floatformat:"-2" }}% APR{% endif %}</span>
               <a href="{% url 'finance_event' 'debt' item.pk %}">Record payment</a>
             {% elif module_key == "budget" %}
-              <span>${{ item.current_spend|floatformat:2 }} / ${{ item.monthly_limit|floatformat:2 }} ? {% if item.remaining < 0 %}Over limit by ${{ item.over_limit|floatformat:2 }}{% else %}${{ item.remaining|floatformat:2 }} left{% endif %}</span>
+              <span>${{ item.current_spend|floatformat:2 }} / ${{ item.monthly_limit|floatformat:2 }} · {% if item.remaining < 0 %}Over limit by ${{ item.over_limit|floatformat:2 }}{% else %}${{ item.remaining|floatformat:2 }} left{% endif %}</span>
               <a href="{% url 'finance_event' 'budget' item.pk %}">Record expense</a>
-            {% elif item.balance %}
-              <span>${{ item.balance|floatformat:2 }}</span>
-            {% elif item.monthly_limit %}
-              <span>${{ item.current_spend|floatformat:2 }} / ${{ item.monthly_limit|floatformat:2 }}</span>
-            {% elif item.quantity != None %}
+            {% elif module_key == "inventory" or module_key == "pantry" %}
+              {% if item.low_stock %}<strong class="status-alert">Low stock</strong>{% endif %}
               <span>Qty {{ item.quantity|floatformat:"-2" }} {{ item.unit }}</span>
+              {% if module_key == "pantry" %}
+                {% if item.pantry_lot.product.brand %}<span>{{ item.pantry_lot.product.brand }}{% if item.pantry_lot.product.package_size %} · {{ item.pantry_lot.product.package_size }}{% endif %}</span>{% endif %}
+                {% if item.pantry_lot.lot_code %}<span>Lot {{ item.pantry_lot.lot_code }}</span>{% endif %}
+                {% if item.printed_date %}<span>Package date {{ item.printed_date|date:"M j, Y" }}</span>{% endif %}
+                {% if item.opened_on %}<span>Opened {{ item.opened_on|date:"M j" }}</span>{% endif %}
+                {% if item.cooked_on %}<span>Cooked {{ item.cooked_on|date:"M j" }}</span>{% endif %}
+                {% if item.frozen_on %}<span>Frozen {{ item.frozen_on|date:"M j" }}</span>{% endif %}
+              {% endif %}
             {% endif %}
 
             <a href="{% url 'module_edit' module_key item.pk %}">Edit</a>
+            {% if module_key == "pantry" %}<a href="{% url 'pantry_details' item.pk %}">Product details</a>{% endif %}
             <a class="danger-link" href="{% url 'module_delete' module_key item.pk %}">
-              {% if module_key == "inventory" %}Archive{% else %}Delete{% endif %}
+              {% if module_key == "inventory" or module_key == "pantry" %}Archive{% else %}Delete{% endif %}
             </a>
           </div>
         </div>
@@ -85,14 +103,14 @@
     </div>
   {% else %}
     <div class="empty-state">
-      {% if module_key == "meals" and meal_range %}
-        <h3>No meals in this date range</h3>
-        <p><a href="?">View all planned meals</a></p>
+      {% if selected_filter or pantry_query %}
+        <h3>No records match this filter</h3>
+        <p><a href="?">View all {{ module_title|lower }}</a></p>
       {% else %}
-        <h3>No {{ module_title|lower }} yet</h3>
+        <h3>No {{ module_title|lower }} records yet</h3>
       {% endif %}
 
-      <a class="btn primary" href="{% url 'module_add' module_key %}">Add {% if module_key == "meals" %}meal{% else %}item{% endif %}</a>
+      <a class="btn primary" href="{% url 'module_add' module_key %}">{{ module_action }}</a>
     </div>
   {% endif %}
 </div>

@@ -12,6 +12,10 @@ from django.views.decorators.csrf import csrf_exempt
 from django.views.decorators.http import require_GET, require_POST
 
 from django.utils.dateparse import parse_date
+from django.urls import reverse
+
+from .api_support import after_page, page_options
+from .access_scopes import TOOL_SECTIONS
 
 from .connected_records import (
     RECORD_FORMS, RecordConflict, finance_values, record_data, records_for, save_record,
@@ -53,11 +57,9 @@ def read_records(request, section, pk=None):
         return JsonResponse({"account": account, "record": record_data(section, record)})
 
     try:
-        offset = int(request.GET.get("offset", 0))
-        if not 0 <= offset <= 100000:
-            raise ValueError
-    except ValueError:
-        return error("Invalid offset.", 400)
+        offset, limit = page_options(request.GET)
+    except ValueError as exc:
+        return error(str(exc), 400)
     if section == "schedule" and "start" in request.GET:
         try:
             start = parse_date(request.GET["start"])
@@ -76,8 +78,8 @@ def read_records(request, section, pk=None):
             ]
         return JsonResponse({
             "account": account,
-            "records": [record_data(section, item) for item in occurrences[offset:offset + 50]],
-            "next_offset": offset + 50 if len(occurrences) > offset + 50 else None,
+            "records": [record_data(section, item) for item in occurrences[offset:offset + limit]],
+            "next_offset": offset + limit if len(occurrences) > offset + limit else None,
         })
 
     query = request.GET.get("q", "").strip()[:180]
@@ -85,17 +87,17 @@ def read_records(request, section, pk=None):
         search_fields = {
             "schedule": ("title", "location"), "requirements": ("title", "notes"),
             "habits": ("name",), "budget": ("name",), "debt": ("name",),
-            "meals": ("recipe_name",), "career": ("company", "role"),
+            "meals": ("recipe_name",), "career": ("company", "role", "location", "contact_name"),
             "messages": ("body",),
         }
         conditions = Q()
         for field in search_fields[section]:
             conditions |= Q(**{f"{field}__icontains": query})
         records = records.filter(conditions)
-    page = list(records[offset:offset + 51])
+    page = list(records[offset:offset + limit + 1])
     return JsonResponse({
-        "account": account, "records": [record_data(section, item) for item in page[:50]],
-        "next_offset": offset + 50 if len(page) > 50 else None,
+        "account": account, "records": [record_data(section, item) for item in page[:limit]],
+        "next_offset": after_page(offset, limit, page),
     })
 
 
@@ -196,7 +198,8 @@ def write_record(request, section):
             field: field_config.initial for field, field_config in form_class.base_fields.items()
             if field_config.initial is not None and not callable(field_config.initial)
         }
-        form = form_class({**defaults, **initial, **original, **values}, instance=record)
+        form_kwargs = {"current_user": user} if section == "meals" else {}
+        form = form_class({**defaults, **initial, **original, **values}, instance=record, **form_kwargs)
     if not form.is_valid():
         return JsonResponse({"error": "Check the supplied fields.", "fields": form.errors.get_json_data()}, status=400)
 
@@ -231,7 +234,33 @@ def connection_info(request):
         response = error("Unauthorized", 401)
         response["WWW-Authenticate"] = "Bearer"
         return response
-    return JsonResponse({"account": access.user.get_username(), "scopes": access.scopes})
+    dedicated = {
+        "inventory": ("inventory_api_list", "inventory_api_write"),
+        "pantry": ("pantry_api_list", "pantry_api_write"),
+        "household_items": ("items_api_list", "items_api_write"),
+        "recipes": ("recipe_api_list", "recipe_api_write"),
+        "habit_checkins": ("habit_checkins_api", "habit_checkins_api_write"),
+    }
+    resources = {}
+    for key, label in TOOL_SECTIONS:
+        if key in dedicated:
+            read_route, write_route = dedicated[key]
+            read_url, write_url = reverse(read_route), reverse(write_route)
+        else:
+            read_url = reverse("connected_list", args=[key])
+            write_url = reverse("connected_write", args=[key])
+        routes = {}
+        if access.allows(f"{key}:read"):
+            routes["read"] = read_url
+        if access.allows(f"{key}:write"):
+            routes["write"] = write_url
+        if routes:
+            resources[key] = {"label": label, **routes}
+    if access.allows("budget:read"):
+        resources["budget"]["transactions"] = reverse("budget_api_transactions")
+    if access.allows("recipes:read") and (access.allows("pantry:read") or access.allows("inventory:read")):
+        resources["recipes"]["pantry_matches"] = reverse("recipe_api_pantry_matches")
+    return JsonResponse({"account": access.user.get_username(), "scopes": access.scopes, "resources": resources})
 
 
 @never_cache

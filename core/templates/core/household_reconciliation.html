@@ -1,0 +1,15 @@
+{% extends "core/base.html" %}
+{% block title %}Monthly reconciliation · {{ household.name }}{% endblock %}
+{% block content %}
+<header class="flow-heading"><div><a href="{% url 'household_section' household.pk 'expenses' %}">{{ household.name }} expenses</a><h1>Monthly reconciliation</h1><p>{{ start|date:"F Y" }}</p></div>
+<nav class="flow-actions" aria-label="Reconciliation month"><a class="btn" href="?date={{ previous|date:'Y-m-d' }}">Previous month</a><a class="btn" href="?">This month</a><a class="btn" href="?date={{ following|date:'Y-m-d' }}">Next month</a></nav></header>
+<div class="flow-summary"><div><span>Recorded expenses</span><strong>{{ recorded|floatformat:2 }} USD</strong></div><div><span>Expected recurring bills</span><strong>{{ expected_total|floatformat:2 }} USD</strong></div><div><span>Settlements recorded</span><strong>{{ paid|floatformat:2 }} USD</strong></div></div>
+<div class="flow-layout">
+<section class="panel flow-card"><h2>Recorded expenses</h2>
+{% for row in expenses %}<div class="flow-row"><div><a class="flow-row-title" href="{% url 'household_record_edit' household.pk 'expenses' row.pk %}">{{ row.title }}</a><p>{{ row.spent_on|date:"M j" }} · {{ row.payer.username|default:"Former member" }}</p><a href="{% url 'household_expense_documents' household.pk row.pk %}">Receipts</a></div><strong>{{ row.amount }} USD</strong></div>{% empty %}<p class="flow-empty">No recorded expenses for this month.</p>{% endfor %}
+</section>
+<div class="flow-stack">
+<section class="panel flow-card"><h2>Expected recurring bills</h2>{% for due, row in expected %}<div class="flow-row"><div><a href="{% url 'household_record_edit' household.pk 'expenses' row.pk %}">{{ row.title }}</a><p>{{ due|date:"M j" }}</p></div><strong>{{ row.amount }} USD</strong></div>{% empty %}<p class="flow-empty">No further recurring bills expected this month.</p>{% endfor %}</section>
+<section class="panel flow-card"><div class="flow-card-heading"><h2>Settlements</h2><a href="{% url 'household_balances' household.pk %}">Manage payments</a></div>{% for row in payments %}<div class="flow-row"><div><strong>{{ row.sender.username }} → {{ row.recipient.username }}</strong><p>{{ row.created_at|date:"M j" }} · {% if row.confirmation %}Confirmed{% else %}Recorded{% endif %}</p></div><strong>{{ row.amount }} USD</strong></div>{% empty %}<p class="flow-empty">No payments recorded for this month.</p>{% endfor %}</section>
+</div></div>
+{% endblock %}

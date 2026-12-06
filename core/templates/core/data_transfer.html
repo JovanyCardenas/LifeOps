@@ -1,0 +1,39 @@
+{% extends "core/base.html" %}
+{% block title %}Import and export · LifeOps{% endblock %}
+{% block content %}
+<header class="page-heading"><div><a href="{% url 'workspace_settings' %}">Settings</a><h1>Backup and recovery</h1><p>Download, verify, or restore your personal records.</p></div><a class="btn" href="{% url 'account_access' %}">Account access</a></header>
+{% for message in messages %}<p class="panel profile-notice" role="status">{{ message }}</p>{% endfor %}
+<div class="flow-layout">
+  <section class="panel flow-card">
+    <h2>Download your data</h2>
+    <div class="flow-actions"><a class="btn primary" href="{% url 'backup_export' %}">Download personal backup</a><a class="btn" href="{% url 'recovery' %}">Recently deleted</a></div>
+    <details class="flow-menu flow-spaced" open><summary>What the personal backup covers</summary>
+    <p>Schedule, requirements, habits, budget category totals, debts, career applications, meal plans, and inventory stock records.</p>
+    <p>Household records, messages, recipe links and recipes, check-in history, expense transactions, receipts and other documents, barcode metadata, and account credentials are outside this backup.</p>
+    <p>Store the file privately. It contains the contents of the records listed above.</p></details>
+    <ul>{% for key, format in formats.items %}
+      {% if key not in disabled_features %}<li><a href="{% url 'csv_export' key %}">{{ format.0 }} CSV</a></li>{% endif %}
+    {% endfor %}<li><a href="{% url 'csv_export' 'expenses' %}">Budget expenses CSV</a></li></ul>
+    <h2>Calendar export</h2>
+    <p>The file includes events from the last 90 days and next 365 days, with repeating events exported as individual occurrences.</p>
+    <div class="form-actions food-actions">
+      <a class="btn primary" href="{% url 'calendar_export' %}">Download calendar (.ics)</a>
+      <a class="btn" href="https://support.google.com/calendar/answer/37118" rel="noreferrer">Import into Google Calendar</a>
+    </div>
+  </section>
+  <section class="panel flow-card">
+    <h2>Import into LifeOps</h2>
+    <p>Upload a LifeOps backup, a Requirements CSV, or an ICS file of individual calendar events. A Requirements CSV needs a <code>title</code> column. The requirements export can be used as a template.</p>
+    <form method="post" enctype="multipart/form-data">{% csrf_token %}{{ form.as_p }}<div class="flow-actions"><button class="btn primary" name="action" value="preview">Preview changes</button><button class="btn" name="action" value="verify">Verify file only</button></div></form>
+    <p class="muted">Verification checks that LifeOps can read the file and validates each record without applying a restore.</p>
+  </section>
+</div>
+{% if verification %}<section class="panel flow-card flow-spaced"><h2>Verification complete</h2><p role="status">{{ verification.total }} records validated. No records were changed.</p>
+<div class="flow-summary"><div><span>Can add</span><strong>{{ verification.adds }}</strong></div><div><span>Existing matches</span><strong>{{ verification.matches }}</strong></div><div><span>Duplicate or ambiguous</span><strong>{{ verification.skipped }}</strong></div></div>
+{% if verification.sections %}<p>{{ verification.sections|join:", " }}</p>{% endif %}</section>{% endif %}
+{% if preview %}<section class="panel flow-card flow-spaced"><h2>Restore preview</h2><p class="muted">Matches use the record’s identifying fields. Ambiguous and duplicate entries are skipped. Replacing matching records requires your approval.</p>
+  <p class="muted">{{ preview.comparison|length }} records reviewed.</p><div class="restore-results">
+  {% for row in preview.comparison %}<div class="flow-row"><div><strong>{{ row.label }}</strong><p>{{ row.section|title }}</p></div><span class="flow-badge">{{ row.status }}</span></div>{% empty %}<p class="flow-empty">The file is empty.</p>{% endfor %}</div>
+  <form method="post" class="flow-form">{% csrf_token %}<input type="hidden" name="preview" value="{{ preview.pk }}"><label><input type="checkbox" name="replace" value="yes"> Replace the matching records shown above</label><button class="btn primary" name="action" value="restore">Apply restore</button></form>
+</section>{% endif %}
+{% endblock %}

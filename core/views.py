@@ -2,7 +2,12 @@ from django.core.exceptions import ValidationError
 from django.http import HttpResponse
 from datetime import timedelta
 
-from django.utils.dateparse import parse_date, parse_datetime
+from django.utils.dateparse import parse_datetime
+from .meal_planning import meal_week, requested_date
+from .recurring_expenses import post_due_expenses
+from .requirements_views import due_order, open_requirements
+from .budget_views import monthly_expense_total
+from .schedule_calendar import calendar_context
 from .schedule_occurrences import schedule_occurrences
 from .connected_records import RECORD_FORMS, RecordConflict, delete_record, record_data, save_record
 
@@ -14,7 +19,8 @@ from django.contrib.auth.forms import UserCreationForm
 from django.utils import timezone
 from django.conf import settings
 from django.contrib.auth.models import User
-from django.db.models import Q, Sum
+from django.db import transaction
+from django.db.models import Count, F, Q, Sum
 from django.http import Http404
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse, reverse_lazy
@@ -24,7 +30,7 @@ from .models import *
 
 WIDGETS=[
  ('schedule','Schedule'),('requirements','Requirements'),('habits','Habits'),('budget','Budget'),('debt','Debt'),
- ('meals','Meals'),('career','Career'),('inventory','Inventory'),('messages','Messages')
+ ('meals','Meals'),('career','Career'),('inventory','Personal inventory'),('messages','Messages'),('pantry','Pantry')
 ]
 MODULES={
  'schedule':(ScheduleEvent,ScheduleEventForm,'Schedule','starts_at'),
@@ -34,7 +40,8 @@ MODULES={
  'debt':(Debt,DebtForm,'Debt','name'),
  'meals':(MealPlan,MealPlanForm,'Meals','meal_date'),
  'career':(JobApplication,JobApplicationForm,'Career','company'),
- 'inventory':(InventoryItem,InventoryItemForm,'Inventory','name'),
+ 'inventory':(InventoryItem,InventoryItemForm,'Personal inventory','name'),
+ 'pantry':(InventoryItem,InventoryItemForm,'Pantry','name'),
 }
 
 def landing(request):
@@ -49,20 +56,8 @@ def signup(request):
         user=form.save()
         Profile.objects.get_or_create(user=user,defaults={'display_name':user.username,'role':'LifeOps user'})
         login(request,user)
-        return redirect('dashboard')
+        return redirect("workspace_setup")
     return render(request,'registration/signup.html',{'form':form})
-
-@login_required
-def profile_settings(request):
-    profile,_=Profile.objects.get_or_create(user=request.user,defaults={'display_name':request.user.username})
-    if request.method=='POST':
-        profile.display_name=request.POST.get('display_name','').strip()[:120]
-        profile.role=request.POST.get('role','').strip()[:120]
-        request.user.email=request.POST.get('email','').strip()[:254]
-        request.user.save(update_fields=['email'])
-        profile.save()
-        return redirect('profile_settings')
-    return render(request,'core/profile_settings.html',{'profile':profile})
 
 def demo_login(request):
     if not settings.LIFEOPS_ENABLE_DEMO:
@@ -71,59 +66,120 @@ def demo_login(request):
     login(request,user,backend='django.contrib.auth.backends.ModelBackend')
     return redirect('dashboard')
 
+def missing_dashboard_widgets(user, saved_widgets):
+    existing = {widget.key for widget in saved_widgets}
+    return [
+        DashboardWidget(user=user, key=key, position=position)
+        for position, (key, _) in enumerate(WIDGETS) if key not in existing
+    ]
+
+
 def ensure_widgets(user):
-    existing={w.key for w in DashboardWidget.objects.filter(user=user)}
-    for pos,(key,_) in enumerate(WIDGETS):
-        if key not in existing:
-            DashboardWidget.objects.create(user=user,key=key,position=pos,visible=True)
+    saved = DashboardWidget.objects.filter(user=user).only("key")
+    for widget in missing_dashboard_widgets(user, saved):
+        DashboardWidget.objects.get_or_create(user=user, key=widget.key, defaults={"position": widget.position})
+
+
+def dashboard_widgets(request):
+    saved = list(DashboardWidget.objects.filter(user=request.user, key__in=dict(WIDGETS)))
+    if getattr(request, "site_actor", None):
+        saved.extend(missing_dashboard_widgets(request.user, saved))
+        saved.sort(key=lambda widget: widget.position)
+    return saved
+
 
 @login_required
 def dashboard(request):
-    ensure_widgets(request.user)
-    widgets=DashboardWidget.objects.filter(user=request.user,visible=True)
-    labels=dict(WIDGETS)
-    data={
-      'schedule': [
-          event for event in schedule_occurrences(
-              request.user, timezone.localdate(), timezone.localdate() + timedelta(days=30),
-          ) if event.ends_at >= timezone.now()
-      ][:5],
-      'requirements': Requirement.objects.filter(user=request.user,completed=False).order_by('due_at')[:5],
-      'habits': Habit.objects.filter(user=request.user)[:5],
-      'budget': BudgetCategory.objects.filter(user=request.user)[:5],
-      'debt': Debt.objects.filter(user=request.user).order_by('-balance')[:5],
-      'meals': MealPlan.objects.filter(user=request.user, meal_date__gte=timezone.localdate()).order_by('meal_date')[:5],
-      'career': JobApplication.objects.filter(user=request.user)[:5],
-      'inventory': InventoryItem.objects.filter(user=request.user, archived=False).order_by('quantity')[:5],
-      'messages': Message.objects.filter(Q(sender=request.user)|Q(recipient=request.user))[:5],
+    user = request.user
+    now = timezone.now()
+    today = timezone.localdate(now)
+    if not getattr(request, "site_actor", None):
+        if request.method == "GET":
+            post_due_expenses(user, today)
+        ensure_widgets(user)
+    disabled = getattr(getattr(request, "site_control", None), "disabled_features", [])
+    widgets = [widget for widget in dashboard_widgets(request) if widget.visible and widget.key not in disabled]
+    labels = dict(WIDGETS)
+    requirements = open_requirements(user)
+    stock = InventoryItem.objects.filter(user=user, archived=False)
+    pantry_low = stock.filter(is_food=True, quantity__lte=F("reorder_threshold"))
+    upcoming = schedule_occurrences(user, today, today + timedelta(days=30))
+    data = {
+        "schedule": [event for event in upcoming if event.ends_at >= now][:5],
+        "requirements": due_order(requirements)[:5],
+        "habits": Habit.objects.filter(user=user).order_by("name", "pk")[:5],
+        "budget": BudgetCategory.objects.filter(user=user).order_by("name", "pk")[:5],
+        "debt": Debt.objects.filter(user=user).order_by("-balance", "pk")[:5],
+        "meals": MealPlan.objects.filter(user=user, meal_date__gte=today).order_by("meal_date", "pk")[:5],
+        "career": JobApplication.objects.filter(user=user)[:5],
+        "inventory": stock.filter(is_food=False).order_by("quantity", "pk")[:5],
+        "messages": Message.objects.filter(Q(sender=user) | Q(recipient=user))
+        .select_related("sender", "recipient").order_by("-created_at", "-pk")[:5],
+        "pantry": stock.filter(is_food=True).order_by("quantity", "pk")[:5],
     }
-    widget_payload=[{'key':w.key,'label':labels.get(w.key,w.key.title()),'items':data.get(w.key,[])} for w in widgets]
-    budget_total=BudgetCategory.objects.filter(user=request.user).aggregate(v=Sum('current_spend'))['v'] or Decimal('0')
-    debt_total=Debt.objects.filter(user=request.user).aggregate(v=Sum('balance'))['v'] or Decimal('0')
-    context={
-      'widgets':widget_payload,
-      'open_requirements':Requirement.objects.filter(user=request.user,completed=False).count(),
-      'monthly_spend':budget_total,
-      'total_debt':debt_total,
-      'low_stock':sum(1 for i in InventoryItem.objects.filter(user=request.user, archived=False) if i.low_stock),
-      'unread_messages':Message.objects.filter(recipient=request.user,read_at__isnull=True).count(),
+    first_day = today - timedelta(days=today.weekday())
+    habit_counts = {
+        row["habit_id"]: row["count"]
+        for row in HabitCheckIn.objects.filter(habit__user=user, date__range=(first_day, today))
+        .values("habit_id").annotate(count=Count("pk"))
     }
-    return render(request,'core/dashboard.html',context)
+    today_events = [
+        event for event in upcoming
+        if timezone.localtime(event.starts_at).date() <= today
+    ]
+    payload = []
+    for widget in widgets:
+        items = list(data.get(widget.key, []))
+        if widget.key == "habits":
+            for item in items:
+                item.week_count = habit_counts.get(item.pk, 0)
+        payload.append({"key": widget.key, "label": labels.get(widget.key, widget.key.title()), "items": items})
+    return render(request, "core/dashboard.html", {
+        "widgets": payload, "now": now, "today": today,
+        "open_requirements": requirements.count(),
+        "overdue_requirements": requirements.filter(due_at__lt=now).count(),
+        "today_event_count": len(today_events),
+        "monthly_spend": monthly_expense_total(user, today),
+        "total_debt": Debt.objects.filter(user=user).aggregate(total=Sum("balance"))["total"] or Decimal("0"),
+        "low_stock": stock.filter(quantity__lte=F("reorder_threshold")).count(),
+        "pantry_low": pantry_low.count(),
+        "unread_messages": Message.objects.filter(recipient=user, read_at__isnull=True).count(),
+    })
+
 
 @login_required
 def dashboard_settings(request):
-    ensure_widgets(request.user)
-    qs=DashboardWidget.objects.filter(user=request.user).order_by('position','id')
-    if request.method=='POST':
-        ordered=[]
-        for w in qs:
-            w.visible=request.POST.get(f'visible_{w.id}')=='on'
-            try: w.position=int(request.POST.get(f'position_{w.id}',w.position))
-            except ValueError: pass
-            ordered.append(w)
-        DashboardWidget.objects.bulk_update(ordered,['visible','position'])
-        return redirect('dashboard')
-    return render(request,'core/dashboard_settings.html',{'widgets':qs,'labels':dict(WIDGETS)})
+    if getattr(request, "site_actor", None) and not getattr(request, "site_preview_editing", False):
+        profile = getattr(request.user, "profile", Profile(user=request.user))
+    else:
+        ensure_widgets(request.user)
+        profile, _ = Profile.objects.get_or_create(user=request.user)
+    widgets = dashboard_widgets(request)
+    if request.method == "POST":
+        ordered = []
+        for widget in widgets:
+            widget.visible = request.POST.get(f"visible_{widget.id}") == "on"
+            try:
+                submitted = int(request.POST.get(f"position_{widget.id}", widget.position))
+            except ValueError:
+                submitted = widget.position
+            widget.position = min(999, max(0, submitted))
+            ordered.append(widget)
+        theme = request.POST.get("theme")
+        with transaction.atomic():
+            updated_at = timezone.now()
+            for widget in ordered:
+                widget.updated_at = updated_at
+            DashboardWidget.objects.bulk_update(ordered, ["visible", "position", "updated_at"])
+            if theme in dict(Profile.THEME_CHOICES):
+                Profile.objects.filter(user=request.user).update(theme=theme)
+        return redirect("dashboard")
+    labels = dict(WIDGETS)
+    return render(request, "core/dashboard_settings.html", {
+        "widgets": [{"widget": widget, "label": labels.get(widget.key, widget.key)} for widget in widgets],
+        "theme": profile.theme, "themes": Profile.THEME_CHOICES,
+    })
+
 
 class OwnedQuerysetMixin(LoginRequiredMixin):
     def get_queryset(self):
@@ -134,57 +190,91 @@ class OwnedCreateMixin(LoginRequiredMixin):
         form.instance.user=self.request.user
         return super().form_valid(form)
 
+MODULE_ACTIONS = {
+    "requirements": "Add requirement", "habits": "Add habit", "budget": "Add category",
+    "debt": "Add debt", "meals": "Plan meal", "career": "Track application",
+    "inventory": "Add item", "pantry": "Add food",
+}
+
+
 class ModuleListView(OwnedQuerysetMixin,ListView):
+    def filter_options(self):
+        return {
+            "requirements": {
+                "open": ("Open", Q(completed=False)),
+                "overdue": ("Overdue", Q(completed=False, due_at__lt=timezone.now())),
+                "completed": ("Completed", Q(completed=True)),
+            },
+            "budget": {"over": ("Over limit", Q(current_spend__gt=F("monthly_limit")))},
+            "debt": {"active": ("With balance", Q(balance__gt=0)), "paid": ("Paid off", Q(balance=0))},
+            "career": {key: (label, Q(status=key)) for key, label in JobApplication.STATUSES},
+            "inventory": {"low": ("Low stock", Q(quantity__lte=F("reorder_threshold")))},
+            "pantry": {
+                "low": ("Low stock", Q(quantity__lte=F("reorder_threshold"))),
+                "dated": ("Dated items", Q(printed_date__isnull=False)),
+                "out": ("Out of stock", Q(quantity=0)),
+            },
+        }.get(self.kwargs["module"], {})
+
     def get_template_names(self):
         if self.kwargs["module"] == "schedule":
             return ["core/schedule_list.html"]
+        if self.kwargs["module"] == "meals":
+            return ["core/meal_planner.html"]
         return super().get_template_names()
-
-    def schedule_context(self):
-        try:
-            start = parse_date(self.request.GET.get("start", "")) or timezone.localdate()
-        except ValueError:
-            start = timezone.localdate()
-        if not 1900 <= start.year <= 9998:
-            start = timezone.localdate()
-        days = 30 if self.request.GET.get("days") == "30" else 7
-        end = start + timedelta(days=days - 1)
-        category = self.request.GET.get("category", "")
-        if category not in dict(ScheduleEvent.CATEGORIES):
-            category = ""
-        return {
-            "occurrences": schedule_occurrences(self.request.user, start, end, category),
-            "schedule_start": start, "schedule_end": end, "schedule_days": days,
-            "schedule_previous": start - timedelta(days=days),
-            "schedule_next": start + timedelta(days=days),
-            "schedule_categories": ScheduleEvent.CATEGORIES, "schedule_category": category,
-        }
 
     template_name='core/module_list.html'
     context_object_name='items'
     def get_queryset(self):
         queryset = super().get_queryset()
-        if self.kwargs["module"] == "inventory":
-            queryset = queryset.filter(archived=False)
+        section = self.kwargs["module"]
+        if section in {"inventory", "pantry"}:
+            queryset = queryset.filter(archived=False, is_food=(section == "pantry")).order_by("name", "pk")
+        if section == "pantry":
+            queryset = queryset.select_related("pantry_lot__product")
+            query = self.request.GET.get("q", "").strip()[:120]
+            if query:
+                queryset = queryset.filter(Q(name__icontains=query) | Q(location__icontains=query))
+            if self.request.GET.get("filter") == "dated":
+                queryset = queryset.order_by("printed_date", "name", "pk")
         if self.kwargs["module"] == "meals":
+            queryset = queryset.select_related("recipe", "cooked")
             day = timezone.localdate()
             if self.request.GET.get("range") == "week":
                 queryset = queryset.filter(meal_date__range=(day, day + timedelta(days=6)))
             elif self.request.GET.get("range") == "upcoming":
                 queryset = queryset.filter(meal_date__gte=day)
+        filters = self.filter_options()
+        self.selected_filter = self.request.GET.get("filter", "")
+        if self.selected_filter in filters:
+            queryset = queryset.filter(filters[self.selected_filter][1])
+        else:
+            self.selected_filter = ""
+        if self.kwargs["module"] == "habits":
+            queryset = queryset.order_by("-current_streak", "name", "pk")
         return queryset
     def get_context_data(self,**kwargs):
         ctx=super().get_context_data(**kwargs)
         ctx.update(module_key=self.kwargs['module'],module_title=MODULES[self.kwargs['module']][2])
         if self.kwargs["module"] == "schedule":
-            ctx.update(self.schedule_context())
+            ctx.update(calendar_context(self.request))
         section = self.kwargs["module"]
+        ctx["module_action"] = MODULE_ACTIONS.get(section)
+        ctx["module_filters"] = [(key, label) for key, (label, _) in self.filter_options().items()]
+        ctx["selected_filter"] = self.selected_filter
+        ctx["today"] = timezone.now()
         if section == "budget":
-            ctx["totals"] = self.object_list.aggregate(limit=Sum("monthly_limit"), spent=Sum("current_spend"))
+            ctx["totals"] = self.model.objects.filter(user=self.request.user).aggregate(limit=Sum("monthly_limit"), spent=Sum("current_spend"))
         elif section == "debt":
-            ctx["totals"] = self.object_list.aggregate(balance=Sum("balance"), minimum=Sum("minimum_payment"))
+            ctx["totals"] = self.model.objects.filter(user=self.request.user).aggregate(balance=Sum("balance"), minimum=Sum("minimum_payment"))
+        elif section == "pantry":
+            ctx["pantry_query"] = self.request.GET.get("q", "").strip()[:120]
         elif section == "meals":
-            ctx["meal_range"] = self.request.GET.get("range", "")
+            ctx["current_day"] = timezone.localdate()
+            if self.request.GET.get("range", "") not in {"week", "upcoming", "all"}:
+                ctx.update(meal_week(self.object_list, requested_date(self.request.GET.get("start"))))
+            requested_range = self.request.GET.get("range", "")
+            ctx["meal_range"] = requested_range if requested_range in {"week", "upcoming", "all"} else ""
         return ctx
     def dispatch(self,request,*args,**kwargs):
         key=kwargs['module']
@@ -200,10 +290,39 @@ def save_module_form(view, form, section, before=None):
         for message in getattr(error, "messages", [str(error)]):
             form.add_error(None, message)
         return view.form_invalid(form)
+    if section == "meals":
+        return redirect(f"{view.get_success_url()}?start={form.instance.meal_date.isoformat()}")
+    if section == "career":
+        return redirect("career_detail", pk=form.instance.pk)
     return redirect(view.get_success_url())
 
 
-class ModuleCreateView(OwnedCreateMixin,CreateView):
+class MealFormContextMixin:
+    def get_form_kwargs(self):
+        kwargs = super().get_form_kwargs()
+        if self.kwargs["module"] == "meals":
+            kwargs["current_user"] = self.request.user
+        return kwargs
+
+
+class CareerFormTemplateMixin:
+    def get_template_names(self):
+        if self.kwargs["module"] == "career":
+            return ["core/career_form.html"]
+        return super().get_template_names()
+
+
+class ModuleCreateView(CareerFormTemplateMixin, MealFormContextMixin, OwnedCreateMixin, CreateView):
+    def get_initial(self):
+        initial = super().get_initial()
+        if self.kwargs["module"] == "meals":
+            initial["meal_date"] = requested_date(self.request.GET.get("date"))
+            recipe = self.request.GET.get("recipe", "")
+            if recipe.isascii() and recipe.isdecimal() and len(recipe) <= 18:
+                initial["recipe"] = Recipe.objects.filter(
+                    user=self.request.user, archived=False, pk=recipe,
+                ).values_list("pk", flat=True).first()
+        return initial
 
     def form_valid(self, form):
         section = self.kwargs["module"]
@@ -221,7 +340,7 @@ class ModuleCreateView(OwnedCreateMixin,CreateView):
     def get_context_data(self,**kwargs):
         ctx=super().get_context_data(**kwargs); ctx.update(module_title=self.module_title,action='Add'); return ctx
 
-class ModuleUpdateView(OwnedQuerysetMixin,UpdateView):
+class ModuleUpdateView(CareerFormTemplateMixin, MealFormContextMixin, OwnedQuerysetMixin, UpdateView):
 
     def post(self, request, *args, **kwargs):
         section = self.kwargs["module"]
@@ -277,17 +396,3 @@ class ModuleDeleteView(OwnedQuerysetMixin,DeleteView):
     def get_success_url(self): return reverse('module_list',kwargs={'module':self.kwargs['module']})
     def get_context_data(self,**kwargs):
         ctx=super().get_context_data(**kwargs); ctx['module_title']=self.module_title; return ctx
-
-@login_required
-def messages_page(request):
-    if request.method=='POST':
-        form=MessageForm(request.POST,current_user=request.user)
-        if form.is_valid():
-            save_record(user=request.user, section="messages", record=form.save(commit=False),
-                        action="send")
-            return redirect("messages_page")
-    else: form=MessageForm(current_user=request.user)
-    received=Message.objects.filter(recipient=request.user).select_related('sender')
-    sent=Message.objects.filter(sender=request.user).select_related('recipient')
-    Message.objects.filter(recipient=request.user,read_at__isnull=True).update(read_at=timezone.now())
-    return render(request,'core/messages.html',{'form':form,'received':received,'sent':sent})

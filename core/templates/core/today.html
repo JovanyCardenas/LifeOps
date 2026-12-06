@@ -1,0 +1,111 @@
+{% extends "core/base.html" %}
+{% load static %}
+{% block title %}Today · LifeOps{% endblock %}
+{% block content %}
+<header class="flow-heading">
+  <div><p class="flow-date">{{ today|date:"l, F j" }}</p><h1>Today</h1></div>
+  <div class="workflow-actions">
+    <a class="btn" href="{% url 'reminder_inbox' %}">Notifications{% if reminder_count %} <span class="flow-badge">{{ reminder_count }}</span>{% endif %}</a>
+    <a class="btn primary" href="#quick-capture">Quick capture</a>
+  </div>
+</header>
+{% for message in messages %}<p class="panel profile-notice" role="status">{{ message }}</p>{% endfor %}
+<div class="flow-summary" aria-label="Today at a glance">
+  <a class="panel" href="#priorities"><span>Tasks and chores due</span><strong>{{ due_count }}</strong></a>
+  <a class="panel" href="#agenda"><span>Calendar events</span><strong>{{ events|length }}</strong></a>
+  <a class="panel" href="#habits"><span>Habit check-ins</span><strong>{{ habit_done }} / {{ habit_total }}</strong></a>
+  <a class="panel" href="#meals"><span>Planned meals</span><strong>{{ meals|length }}</strong></a>
+</div>
+<div class="flow-layout">
+  <div class="flow-stack">
+    <section class="panel flow-card" id="priorities">
+      <div class="flow-card-heading"><h2>Needs attention</h2><a href="{% url 'module_list' 'requirements' %}">Requirements</a></div>
+      {% for task in tasks %}
+        <div class="flow-row">
+          <div><a class="flow-row-title" href="{% url 'module_edit' 'requirements' task.pk %}">{{ task.title }}</a>
+          <small>Personal · {{ task.due_at|date:"M j, g:i A" }} {% if task.due_at < now %}<span class="flow-badge flow-warning">Overdue</span>{% endif %}</small></div>
+          {% include "core/requirement_status_form.html" with requirement=task return_to="today" %}
+        </div>
+      {% endfor %}
+      {% for chore in chores %}
+        <div class="flow-row">
+          <div><a class="flow-row-title" href="{% url 'household_chore_workflow' chore.household_id chore.pk %}">{{ chore.title }}</a>
+          <small>{{ chore.household.name }} · {{ chore.due_on|date:"M j" }} {% if chore.due_on < today %}<span class="flow-badge flow-warning">Overdue</span>{% endif %}</small></div>
+          <form action="{% url 'household_task_status' chore.household_id chore.pk %}" method="post">
+            {% csrf_token %}<input type="hidden" name="return_to" value="today"><button class="btn compact-button" name="status" value="done">Complete<span class="visually-hidden"> {{ chore.title }}</span></button>
+          </form>
+        </div>
+      {% endfor %}
+      {% if not tasks and not chores %}<p class="flow-empty">No tasks or assigned chores due today.</p>{% endif %}
+    </section>
+    <section class="panel flow-card" id="agenda">
+      <div class="flow-card-heading"><h2>Agenda</h2><a href="{% url 'module_list' 'schedule' %}">Open schedule</a></div>
+      <ol class="flow-timeline">
+        {% for entry in events %}
+          <li>
+            <time datetime="{{ entry.record.starts_at|date:'c' }}">{{ entry.record.starts_at|date:"g:i A" }}</time>
+            <div>
+              {% if entry.household %}<a class="flow-row-title" href="{% url 'household_record_edit' entry.household.pk 'schedule' entry.record.pk %}">{{ entry.record.title }}</a>
+              {% else %}<a class="flow-row-title" href="{% url 'module_edit' 'schedule' entry.record.pk %}">{{ entry.record.title }}</a>{% endif %}
+              <small>{% if entry.household %}{{ entry.household.name }}{% else %}Personal{% endif %}{% if entry.record.location %} · {{ entry.record.location }}{% endif %}</small>
+            </div>
+          </li>
+        {% empty %}<li class="flow-empty">No calendar events today.</li>{% endfor %}
+      </ol>
+    </section>
+    <section class="panel flow-card" id="habits">
+      <div class="flow-card-heading"><h2>Habit check-ins</h2><a href="{% url 'module_list' 'habits' %}">Open habits</a></div>
+      {% if habit_total %}<progress class="flow-progress" aria-label="Habits checked in today" value="{{ habit_done }}" max="{{ habit_total }}"></progress>{% endif %}
+      {% for habit in habits %}
+        <div class="flow-row"><strong>{{ habit.name }}</strong>
+          <form method="post" action="{% url 'habit_check_in' habit.pk %}">{% csrf_token %}
+            <input type="hidden" name="return_to" value="today"><input type="hidden" name="date" value="{{ today|date:'Y-m-d' }}">
+            <button class="btn compact-button" name="status" value="done">Check in<span class="visually-hidden"> for {{ habit.name }}</span></button>
+          </form>
+        </div>
+      {% empty %}<p class="flow-empty">{% if habit_total %}All habits checked in for today.{% else %}No habits to check in for yet.{% endif %}</p>{% endfor %}
+    </section>
+  </div>
+  <div class="flow-stack">
+    <section class="panel flow-card" id="quick-capture">
+      <div class="flow-card-heading"><h2>Quick capture</h2></div>
+      <form method="post" enctype="multipart/form-data" data-capture class="flow-form">
+        {% csrf_token %}{{ capture.non_field_errors }}
+        <fieldset class="flow-choice-group"><legend>Entry type</legend>{{ capture.kind }}{{ capture.kind.errors }}</fieldset>
+        <div>{{ capture.title.as_field_group }}</div>
+        <div data-scope>{{ capture.household.as_field_group }}</div>
+        <div>{{ capture.notes.as_field_group }}</div>
+        <div data-capture-field>{{ capture.amount.as_field_group }}</div>
+        <div data-capture-field>{{ capture.category.as_field_group }}</div>
+        <div data-kind="grocery">{{ capture.quantity.as_field_group }}{{ capture.unit.as_field_group }}</div>
+        <div data-kind="receipt">{{ capture.receipt.as_field_group }}</div>
+        <div data-kind="recipe">{{ capture.recipe_url.as_field_group }}</div>
+        <button class="btn primary">Save entry</button>
+      </form>
+    </section>
+    <section class="panel flow-card" id="meals">
+      <div class="flow-card-heading"><h2>Today’s meals</h2><a href="{% url 'module_list' 'meals' %}">Meal planner</a></div>
+      {% for meal in meals %}<div class="flow-row"><div><strong>{{ meal.recipe_name }}</strong><small>{{ meal.get_meal_type_display }}</small></div></div>
+      {% empty %}<p class="flow-empty">No meals planned today.</p>{% endfor %}
+    </section>
+    <section class="panel flow-card">
+      <div class="flow-card-heading"><h2>Upcoming bills</h2><a href="{% url 'module_list' 'budget' %}">Budget</a></div>
+      {% for bill in bills %}<div class="flow-row"><div><a class="flow-row-title" href="{% url 'recurring_expense_edit' bill.pk %}">{{ bill.name }}</a><small>{{ bill.next_due|date:"M j" }}</small></div><strong>{{ bill.amount }} USD</strong></div>
+      {% empty %}<p class="flow-empty">No recurring bills due in the next seven days.</p>{% endfor %}
+    </section>
+  </div>
+</div>
+{% if notes %}
+<section class="panel flow-card flow-notes"><div class="flow-card-heading"><h2>Quick notes</h2></div>
+  {% for note in notes %}
+    <div class="flow-row"><div><strong>{{ note.title }}</strong>{% if note.body %}<small>{{ note.body }}</small>{% endif %}</div>
+      <details class="flow-menu"><summary>Manage</summary><form method="post" action="{% url 'quick_note_remove' note.pk %}">{% csrf_token %}<button class="btn compact-button danger-link">Remove note</button></form></details>
+    </div>
+  {% endfor %}
+</section>
+{% endif %}
+{% if receipts %}<section class="panel flow-card"><h2>Captured receipts</h2>
+{% for receipt in receipts %}<div class="flow-row"><div><a class="flow-row-title" href="{% url 'quick_receipt' receipt.pk %}">{{ receipt.title }}</a><p>{{ receipt.created_at|date:"M j, Y" }}</p></div><form action="{% url 'quick_receipt' receipt.pk %}" method="post">{% csrf_token %}<button class="btn compact-button" name="action" value="delete">Remove</button></form></div>{% endfor %}
+</section>{% endif %}
+<script src="{% static 'core/js/quick_capture.js' %}" defer></script>
+{% endblock %}

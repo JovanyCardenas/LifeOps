@@ -1,0 +1,12 @@
+{% extends "core/base.html" %}
+{% block title %}Projects and checklists · LifeOps{% endblock %}
+{% block content %}
+<header class="flow-heading"><div><h1>Projects and checklists</h1><p>Start from a template and turn relative dates into a real plan.</p></div><a class="btn primary" href="{% url 'project_template_add' %}">New template</a></header>
+<div class="flow-layout"><section class="panel flow-card">
+<div class="flow-card-heading"><h2>Your projects</h2><nav class="flow-filters" aria-label="Project status"><a href="?"{% if not archived %} aria-current="page"{% endif %}>Active</a><a href="?view=archived"{% if archived %} aria-current="page"{% endif %}>Archived</a></nav></div>
+{% for project in projects %}<div class="flow-row"><div><a class="flow-row-title" href="{% url 'project_detail' project.pk %}">{{ project.title }}</a><p>{{ project.starts_on|date:"M j, Y" }}{% if project.deadline %} · Due {{ project.deadline|date:"M j, Y" }}{% endif %}</p></div><span class="flow-badge">{{ project.steps.count }} steps</span></div>
+{% empty %}<p class="flow-empty">No {% if archived %}archived{% else %}active{% endif %} projects.</p>{% endfor %}
+</section><div class="flow-stack"><section class="panel flow-card"><h2>Saved templates</h2>
+{% for row in templates %}<div class="flow-row"><div><a class="flow-row-title" href="{% url 'project_template' row.pk %}">{{ row.title }}</a><p>{{ row.steps|length }} steps</p></div><a class="btn compact-button" href="{% url 'project_launch' row.pk %}">Start project</a></div>{% empty %}<p class="flow-empty">No saved templates yet.</p>{% endfor %}
+</section><section class="panel flow-card"><h2>Starter templates</h2><form class="flow-actions" method="post">{% csrf_token %}{% for item in starters %}<button class="btn" name="starter" value="{{ item.key }}">{{ item.title }}</button>{% endfor %}</form></section></div></div>
+{% endblock %}

@@ -51,3 +51,8 @@ The MVP deliberately uses one Django app, `core`, so reviewers can understand th
 Before deploying publicly, use environment-managed secrets, PostgreSQL, HTTPS, secure cookie settings, WhiteNoise or a CDN for static assets, and a production WSGI/ASGI server. Replace the automatic demo-login route with an isolated read-only demo or resettable demo environment if public writes are undesirable.
 
 See [ROADMAP.md](ROADMAP.md) and [docs/GITHUB_ISSUES.md](docs/GITHUB_ISSUES.md).
+
+
+## Connected tools
+
+See [Connected APIs](docs/CONNECTED_API.md) for token permissions, resource discovery, and Pantry, habit, budget, recipe, and household API routes.

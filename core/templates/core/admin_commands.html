@@ -1,0 +1,16 @@
+<section class="panel">
+  <h2>Maintenance commands</h2>
+  {% for key, command in commands.items %}
+    <div class="admin-account-row">
+      <div><strong>{{ command.label }}</strong><small>{{ command.description }}</small></div>
+      <form method="post" action="{% url 'site_command' %}">{% csrf_token %}<button class="btn" name="command" value="{{ key }}">Run<span class="visually-hidden"> {{ command.label }}</span></button></form>
+    </div>
+  {% endfor %}
+</section>
+{% if command_result %}
+<section class="panel" aria-label="Command result">
+  <h2>{{ command_result.label }}</h2>
+  {% if command_result.success %}<p class="status-good" role="status">Completed</p>{% else %}<p class="status-alert" role="status">Failed</p>{% endif %}
+  <pre class="admin-command-output">{{ command_result.output }}</pre>
+</section>
+{% endif %}

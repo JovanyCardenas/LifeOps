@@ -9,6 +9,7 @@ from django.views.decorators.cache import never_cache
 from django.views.decorators.csrf import csrf_exempt
 from django.views.decorators.http import require_GET, require_POST
 
+from .api_support import after_page, page_options
 from .inventory_api import authenticate_inventory
 from .models import ActivityEntry, Recipe
 from .recipe_service import recipe_snapshot, save_recipe
@@ -42,8 +43,17 @@ def recipe_read(request, pk=None):
     query = request.GET.get("q", "").strip()[:180]
     if query:
         recipes = recipes.filter(title__icontains=query)
-    rows = list(recipes.values("id", "title", "servings", "prep_minutes", "cook_minutes", "revision")[:50])
-    return JsonResponse({"account": access.user.get_username(), "recipes": rows})
+    try:
+        offset, limit = page_options(request.GET)
+    except ValueError as error:
+        return JsonResponse({"error": str(error)}, status=400)
+    page = list(recipes.values("id", "title", "servings", "prep_minutes", "cook_minutes", "revision")[
+        offset:offset + limit + 1
+    ])
+    return JsonResponse({
+        "account": access.user.get_username(),
+        "recipes": page[:limit], "next_offset": after_page(offset, limit, page),
+    })
 
 
 def replay_recipe(user_id, request_id, fingerprint):

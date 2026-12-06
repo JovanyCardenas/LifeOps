@@ -33,6 +33,7 @@ def change_inventory(
     undoes=None,
     request_id=None,
     request_fingerprint="",
+    return_change=False,
 ):
     if set(values) - set(ITEM_FIELDS):
         raise ValidationError("The update contains an unsupported field.")
@@ -70,7 +71,7 @@ def change_inventory(
             raise ValidationError("This item changed. Reload it and try again.")
         item.revision = next_revision
 
-    InventoryChange.objects.create(
+    change = InventoryChange.objects.create(
         user=user,
         item=item,
         source=source,
@@ -82,4 +83,4 @@ def change_inventory(
         request_id=request_id,
         request_fingerprint=request_fingerprint,
     )
-    return item
+    return change if return_change else item

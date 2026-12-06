@@ -1,0 +1,26 @@
+{% extends "core/base.html" %}
+{% block title %}Households · LifeOps{% endblock %}
+{% block content %}
+<header class="page-heading"><div><h1>Households</h1><p>Share chores, plans, and updates with the people you live with.</p></div></header>
+<div class="household-grid">
+  <section class="panel">
+    <h2>Your households</h2>
+    {% for household in households %}
+      <a class="household-space-link" href="{% url 'household_home' household.pk %}">
+        <span class="household-space-icon" aria-hidden="true">{{ household.name|first|upper }}</span>
+        <span><strong>{{ household.name }}</strong><small>{% if household.owner_id == user.pk %}Owner{% else %}Member{% endif %}{% if household.description %} · {{ household.description|truncatechars:100 }}{% endif %}</small></span>
+        <span class="household-space-arrow" aria-hidden="true">→</span>
+      </a>
+    {% empty %}
+      <p class="muted">Create a household or open an invitation link from its owner.</p>
+    {% endfor %}
+  </section>
+  <section class="panel" id="new-household">
+    <h2>Create household</h2>
+    <form method="post">
+      {% csrf_token %}{{ form.as_p }}
+      <button class="btn primary">Create household</button>
+    </form>
+  </section>
+</div>
+{% endblock %}

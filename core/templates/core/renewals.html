@@ -1,0 +1,31 @@
+{% extends "core/base.html" %}
+{% block title %}Personal renewals · LifeOps{% endblock %}
+{% block content %}
+<header class="flow-heading"><div>{% if renewal %}<a href="{% url 'renewals' %}">← Personal renewals</a>{% endif %}<h1>{% if renewal %}{{ renewal.title }}{% else %}Personal renewals{% endif %}</h1><p>{% if renewal %}{{ renewal.get_kind_display }} · {{ renewal.due_on|date:"M j, Y" }}{% else %}Keep expiration dates, cancellation windows and renewal paperwork together.{% endif %}</p></div><a class="btn" href="{% url 'reminder_inbox' %}#reminder-preferences">Reminder preferences</a></header>
+{% include "core/addon_messages.html" %}
+<div class="flow-layout">
+<div class="flow-stack">
+{% if renewal %}
+<section class="panel flow-card">
+<div class="flow-card-heading"><h2>Renewal status</h2><span class="flow-badge{% if not renewal.closed_at and renewal.due_on < today %} flow-warning{% endif %}">{% if renewal.closed_at %}Closed{% elif renewal.due_on < today %}Overdue{% else %}Active{% endif %}</span></div>
+<p>Renewal {{ renewal.due_on|date:"M j, Y" }}{% if renewal.cancel_by %} · Cancel by {{ renewal.cancel_by|date:"M j, Y" }}{% endif %} · {{ renewal.get_repeat_display }}</p>
+{% if renewal.closed_at %}<form method="post">{% csrf_token %}<button class="btn" name="action" value="reopen">Reopen renewal</button></form>
+{% else %}<details class="flow-menu"><summary>Record an outcome</summary><form method="post" class="flow-form">{% csrf_token %}<input type="hidden" name="due" value="{{ renewal.due_on|date:'Y-m-d' }}"><label>Outcome notes <input name="notes" maxlength="500"></label><div class="flow-actions"><button class="btn primary" name="action" value="renewed">Mark renewed</button><button class="btn" name="action" value="cancelled">Mark cancelled</button></div></form></details>{% endif %}
+</section>
+<section class="panel flow-card"><h2>Renewal checklist</h2>
+{% for step in renewal.steps %}<div class="flow-row"><span{% if step.done %} class="addon-complete"{% endif %}>{{ step.text }}</span><form method="post">{% csrf_token %}<input type="hidden" name="index" value="{{ forloop.counter0 }}"><input type="hidden" name="step" value="{{ step.text }}"><input type="hidden" name="done" value="{{ step.done|yesno:'no,yes' }}"><button class="btn compact-button" name="action" value="toggle">{% if step.done %}Reopen{% else %}Done{% endif %}</button></form></div>
+{% empty %}<p class="flow-empty">Add the steps you need to renew.</p>{% endfor %}</section>
+<section class="panel flow-card"><h2>Documents</h2>
+{% for doc in docs %}<div class="flow-row"><a href="{% url 'renewal_document' renewal.pk doc.pk %}">{{ doc.filename }}</a><form method="post" action="{% url 'renewal_document' renewal.pk doc.pk %}">{% csrf_token %}<button class="btn compact-button" name="action" value="remove">Remove</button></form></div>{% empty %}<p class="flow-empty">No documents attached.</p>{% endfor %}
+<form method="post" enctype="multipart/form-data" class="flow-form flow-spaced">{% csrf_token %}{{ upload.file.as_field_group }}<button class="btn" name="action" value="upload">Attach document</button></form></section>
+<section class="panel flow-card"><h2>History</h2>
+{% for row in history %}<div class="flow-row"><div><strong>{{ row.get_outcome_display }}</strong><p>Due {{ row.due_on|date:"M j, Y" }} · Recorded {{ row.recorded_at|date:"M j, Y" }}{% if row.notes %} · {{ row.notes }}{% endif %}</p></div></div>{% empty %}<p class="flow-empty">No outcomes recorded.</p>{% endfor %}</section>
+{% else %}
+<section class="panel flow-card"><div class="flow-card-heading"><h2>Your renewals</h2><nav class="flow-filters" aria-label="Renewal status"><a href="?"{% if not show_closed %} aria-current="page"{% endif %}>Active</a><a href="?view=closed"{% if show_closed %} aria-current="page"{% endif %}>Closed</a></nav></div>
+{% for row in rows %}<div class="flow-row"><div><a class="flow-row-title" href="{% url 'renewal_detail' row.pk %}">{{ row.title }}</a><p>{{ row.get_kind_display }}{% if row.cancel_by %} · Cancel by {{ row.cancel_by|date:"M j" }}{% endif %}</p></div><span class="flow-badge{% if not show_closed and row.due_on < today %} flow-warning{% endif %}">{{ row.due_on|date:"M j, Y" }}</span></div>{% empty %}<p class="flow-empty">No {% if show_closed %}closed{% else %}active{% endif %} renewals.</p>{% endfor %}
+{% include "core/household_pagination.html" with page=rows %}</section>
+{% endif %}
+</div>
+<section class="panel flow-card"><h2>{% if renewal %}Edit renewal{% else %}Add renewal{% endif %}</h2><form method="post" class="flow-form">{% csrf_token %}{{ form.as_p }}<button class="btn primary" name="action" value="save">Save renewal</button></form></section>
+</div>
+{% endblock %}

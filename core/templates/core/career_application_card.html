@@ -1,0 +1,17 @@
+<article class="{% if is_list %}record-row {% endif %}career-application">
+  <div>
+    {% if is_list %}<h2>{% else %}<h3>{% endif %}
+      <a href="{% url 'career_detail' application.pk %}">{{ application.role }}</a>
+    {% if is_list %}</h2>{% else %}</h3>{% endif %}
+    <p>{{ application.company }}{% if application.location %} · {{ application.location }}{% endif %}</p>
+  </div>
+  <div class="career-dates">
+    {% if is_list %}<span>{{ application.get_status_display }}</span>{% endif %}
+    {% if application.status == "saved" and application.deadline %}
+      <span{% if application.deadline < today %} class="status-alert"{% endif %}>Apply by {{ application.deadline|date:"M j, Y" }}</span>
+    {% endif %}
+    {% if application.follow_up_on and application.status not in application.CLOSED_STATUSES %}
+      <span{% if application.follow_up_on < today %} class="status-alert"{% endif %}>Follow up {{ application.follow_up_on|date:"M j, Y" }}</span>
+    {% endif %}
+  </div>
+</article>

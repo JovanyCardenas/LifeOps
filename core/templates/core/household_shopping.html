@@ -1,0 +1,35 @@
+{% extends "core/base.html" %}
+{% block title %}Shopping · {{ household.name|default:"LifeOps" }}{% endblock %}
+{% block content %}
+<header class="flow-heading"><div>{% if household %}<a href="{% url 'household_home' household.pk %}">{{ household.name }}</a>{% endif %}<h1>{% if not household %}Personal {% endif %}shopping list</h1></div><a class="btn" href="{% url 'meal_shopping_review' %}{% if household %}?household={{ household.pk }}{% endif %}">Review meal ingredients</a></header>
+{% for message in messages %}<p class="panel profile-notice" role="status">{{ message }}</p>{% endfor %}
+<div class="flow-layout">
+  <section class="panel flow-card"><div class="flow-card-heading"><h2>To buy</h2><span class="flow-badge">{{ open_items|length }} open</span></div>
+    {% for row in open_items %}
+      <div class="flow-row" id="shopping-item-{{ row.pk }}">
+        <div><strong>{{ row.name }}</strong><small>{{ row.quantity|floatformat:"-2" }} {{ row.unit }}{% if row.claimed_by %} · Claimed by {{ row.claimed_by.username }}{% endif %}</small></div>
+        <form class="workflow-actions" method="post" {% if household %}action="{% url 'household_shopping_item' household.pk row.pk %}"{% endif %}>{% csrf_token %}<input type="hidden" name="item" value="{{ row.pk }}">
+          {% if household and not row.claimed_by %}<button class="btn compact-button" name="action" value="claim">Claim</button>
+          {% elif household and owner or household and row.claimed_by_id == user.pk %}<button class="btn compact-button" name="action" value="release">Release</button>{% endif %}
+          <button class="btn primary compact-button" name="action" value="buy">Bought</button>
+          <details class="flow-menu"><summary>More</summary><div class="flow-actions">
+          <button class="btn compact-button" name="action" value="stock">Bought + restock</button>
+          {% if owner or not row.claimed_by or row.claimed_by_id == user.pk %}<button class="btn compact-button danger-link" name="action" value="remove">Remove</button>{% endif %}</div></details>
+        </form>
+      </div>
+    {% empty %}<p class="flow-empty">Everything is checked off. Add items or start from low stock.</p>{% endfor %}
+  </section>
+  <section class="panel flow-card"><h2>Add items</h2>
+    {% if not household %}<p class="muted">Pantry stock is tracked to the nearest tenth. When a purchase has finer precision, restocking rounds up.</p>{% endif %}
+    <form method="post" class="flow-form">{% csrf_token %}{{ form.as_p }}<button class="btn primary" name="action" value="add">Add item</button></form>
+    {% if household %}<form method="post" class="workflow-actions form-actions">{% csrf_token %}
+      <button class="btn" name="action" value="low">Add low-stock items</button>
+    </form>{% endif %}
+  </section>
+  <section class="panel flow-card workflow-wide"><h2>Recently bought</h2>
+    {% for row in bought %}<div class="flow-row" id="shopping-item-{{ row.pk }}"><strong>{{ row.name }}</strong><small>{{ row.quantity|floatformat:"-2" }} {{ row.unit }} · {{ row.bought_at|date:"M j" }}{% if row.bought_by %} · {{ row.bought_by.username }}{% endif %}{% if row.stock_change %} · Restocked{% endif %}</small>
+      {% if not household or owner or row.bought_by_id == user.pk %}<form method="post" {% if household %}action="{% url 'household_shopping_item' household.pk row.pk %}"{% endif %}>{% csrf_token %}<input type="hidden" name="item" value="{{ row.pk }}"><button class="btn compact-button" name="action" value="undo">Undo purchase</button></form>{% endif %}</div>
+    {% empty %}<p class="flow-empty">No purchases yet.</p>{% endfor %}
+  </section>
+</div>
+{% endblock %}

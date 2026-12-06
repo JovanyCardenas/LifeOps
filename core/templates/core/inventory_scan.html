@@ -1,0 +1,7 @@
+{% extends "core/base.html" %}
+{% block title %}{{ item.name }} · LifeOps inventory{% endblock %}
+{% block content %}
+<header class="flow-heading"><div><p>{% if household %}{{ household.name }} inventory{% else %}Personal inventory{% endif %}</p><h1>{{ item.name }}</h1></div><a class="btn" href="{{ edit }}">Edit item</a></header>
+<div class="flow-summary"><div><span>Location</span><strong>{{ item.location|default:"No location recorded" }}</strong></div><div><span>In stock</span><strong>{{ item.quantity|floatformat:"-2" }} {{ item.unit }}</strong></div></div>
+<section class="panel flow-card"><h2>Maintenance and warranty</h2><a class="btn primary" href="{{ care }}">Open item care</a></section>
+{% endblock %}

@@ -1,1 +1,39 @@
-{% extends 'core/base.html' %}{% block content %}<div class="narrow-wide"><div class="page-heading"><div><span class="eyebrow">Workspace preferences</span><h1>Customize dashboard</h1><p>Choose which operational areas appear and control their display order.</p></div></div><form method="post">{% csrf_token %}<div class="panel settings-list">{% for widget in widgets %}<div class="setting-row"><div><strong>{{ widget.key|title }}</strong><span>Show this module on your dashboard.</span></div><div class="setting-controls"><label class="switch"><input type="checkbox" name="visible_{{ widget.id }}" {% if widget.visible %}checked{% endif %}><span></span></label><label>Order <input class="position-input" type="number" min="0" name="position_{{ widget.id }}" value="{{ widget.position }}"></label></div></div>{% endfor %}</div><div class="form-actions"><button class="btn primary">Save dashboard</button><a class="btn ghost" href="{% url 'dashboard' %}">Cancel</a></div></form></div>{% endblock %}
+{% extends "core/base.html" %}
+{% load static %}
+{% block title %}Customize dashboard · LifeOps{% endblock %}
+{% block content %}
+<div class="narrow-wide">
+  <header class="page-heading"><h1>Customize dashboard</h1></header>
+  {% if viewing_as and not preview_editing %}<p class="muted">Dashboard preferences are read-only in user preview.</p>{% endif %}
+  <form method="post" data-dashboard-editor>
+    {% csrf_token %}
+    <fieldset class="panel appearance-options">
+      <legend>App appearance</legend>
+      {% for key, label in themes %}
+        <label><input type="radio" name="theme" value="{{ key }}"{% if theme == key %} checked{% endif %}> {{ label }}</label>
+      {% endfor %}
+    </fieldset>
+    <section aria-labelledby="widget-heading">
+      <h2 id="widget-heading">Dashboard widgets</h2>
+      <p data-sidebar-help>Widgets with lower order numbers appear first.</p>
+      <ol class="panel settings-list sidebar-order" data-sidebar-order>
+        {% for row in widgets %}
+          <li class="sidebar-order-row" data-row-key="{{ row.widget.id }}">
+            <button class="btn drag-handle" type="button" data-grip aria-label="Drag {{ row.label }} to reorder" title="Drag to reorder" hidden>⠿</button>
+            <strong data-row-label>{{ row.label }}{% if row.widget.key in disabled_features %} <small class="muted">(disabled site-wide)</small>{% endif %}</strong>
+            <div class="sidebar-order-controls">
+              <label class="switch"><input type="checkbox" name="visible_{{ row.widget.id }}"{% if row.widget.visible %} checked{% endif %}> Show<span class="visually-hidden"> {{ row.label }}</span></label>
+              <label class="sidebar-number">Order<span class="visually-hidden"> for {{ row.label }}</span> <input class="position-input" type="number" min="0" max="999" name="position_{{ row.widget.id }}" value="{{ row.widget.position }}"></label>
+              {% include "core/sidebar_move_controls.html" with label=row.label %}
+            </div>
+          </li>
+        {% empty %}<li class="setting-row">No widgets are available.</li>{% endfor %}
+      </ol>
+      <p class="visually-hidden" role="status" data-sidebar-status></p>
+    </section>
+    <div class="form-actions">{% if not viewing_as or preview_editing %}<button class="btn primary">Save preferences</button>{% endif %}<a class="btn" href="{% url 'dashboard' %}">Cancel</a></div>
+  </form>
+</div>
+<script src="{% static 'core/js/sidebar_settings.js' %}" defer></script>
+<script src="{% static 'core/js/theme_preview.js' %}" defer></script>
+{% endblock %}

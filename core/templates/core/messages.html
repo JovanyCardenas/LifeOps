@@ -1,1 +1,63 @@
-{% extends 'core/base.html' %}{% block content %}<div class="page-heading"><div><span class="eyebrow">Private communication</span><h1>Messages</h1><p>Send direct messages to other LifeOps users.</p></div></div><div class="message-grid"><section class="panel"><h2>New message</h2><form method="post">{% csrf_token %}{{ form.as_p }}<button class="btn primary">Send message</button></form></section><section class="panel"><h2>Inbox</h2>{% for m in received %}<div class="message-item"><div><strong>{{ m.sender.username }}</strong><span>{{ m.created_at|date:'M j, g:i A' }}</span></div><p>{{ m.body }}</p></div>{% empty %}<div class="empty-mini">No messages received.</div>{% endfor %}</section><section class="panel"><h2>Sent</h2>{% for m in sent %}<div class="message-item"><div><strong>To {{ m.recipient.username }}</strong><span>{{ m.created_at|date:'M j, g:i A' }}</span></div><p>{{ m.body }}</p></div>{% empty %}<div class="empty-mini">No sent messages.</div>{% endfor %}</section></div>{% endblock %}
+{% extends "core/base.html" %}
+{% block title %}Messages · LifeOps{% endblock %}
+{% block content %}
+<header class="page-heading">
+  <h1>Messages</h1>
+  {% if partner %}<a class="btn primary" href="{% url 'messages_page' %}">New message</a>{% endif %}
+</header>
+<div class="conversation-layout{% if partner %} thread-open{% endif %}">
+  <aside class="panel conversation-list" aria-labelledby="conversations-heading">
+    <h2 id="conversations-heading">Conversations</h2>
+    {% for item in inbox %}
+      <a class="conversation-link" href="?with={{ item.partner_id }}&amp;inbox={{ inbox.number }}"{% if item.partner_id == partner.pk %} aria-current="page"{% endif %}>
+        <span class="conversation-avatar" aria-hidden="true">{{ item.partner.username|first|upper }}</span>
+        <span class="conversation-preview">
+          <strong>{{ item.partner.username }}</strong>
+          <span>{% if item.sender_id == user.pk %}You · {% endif %}{{ item.body|truncatechars:64 }}</span>
+        </span>
+        {% if item.unread %}<span class="unread-count">{{ item.unread }}<span class="visually-hidden"> unread</span></span>{% endif %}
+      </a>
+    {% empty %}
+      <p>No conversations yet.</p>
+    {% endfor %}
+    {% if inbox.has_other_pages %}
+      <nav class="view-tabs" aria-label="Conversation pages">
+        {% if inbox.has_previous %}<a href="{% querystring inbox=inbox.previous_page_number %}">Newer</a>{% endif %}
+        {% if inbox.has_next %}<a href="{% querystring inbox=inbox.next_page_number %}">Older</a>{% endif %}
+      </nav>
+    {% endif %}
+  </aside>
+  <section class="panel conversation-thread" aria-labelledby="thread-heading">
+    {% if partner %}
+      <a class="conversation-back" href="{% url 'messages_page' %}#conversations-heading">All conversations</a>
+      <h2 id="thread-heading">{{ partner.username }}</h2>
+      {% if thread_page.has_other_pages %}
+        <nav class="view-tabs" aria-label="Message history">
+          {% if thread_page.has_next %}<a href="{% querystring page=thread_page.next_page_number %}">Older messages</a>{% endif %}
+          {% if thread_page.has_previous %}<a href="{% querystring page=thread_page.previous_page_number %}">Newer messages</a>{% endif %}
+        </nav>
+      {% endif %}
+      <ol class="thread-messages">
+        {% for message in thread_page %}
+          <li class="message-bubble{% if message.sender_id == user.pk %} message-own{% endif %}">
+            <div><strong>{% if message.sender_id == user.pk %}You{% else %}{{ partner.username }}{% endif %}</strong>
+              <time datetime="{{ message.created_at|date:'c' }}">{{ message.created_at|date:"M j, Y · g:i A" }}</time></div>
+            <p>{{ message.body }}</p>
+          </li>
+        {% empty %}
+          <li class="thread-empty">Start the conversation with {{ partner.username }}.</li>
+        {% endfor %}
+      </ol>
+    {% else %}
+      <h2 id="thread-heading">New message</h2>
+    {% endif %}
+    {% if not partner or partner.is_active %}
+    <form class="conversation-compose" method="post">
+      {% csrf_token %}
+      {{ form.as_p }}
+      <button class="btn primary">Send message</button>
+    </form>
+    {% else %}<p>This account is inactive.</p>{% endif %}
+  </section>
+</div>
+{% endblock %}

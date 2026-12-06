@@ -1,0 +1,9 @@
+{% extends "core/base.html" %}
+{% block title %}Recently deleted · LifeOps{% endblock %}
+{% block content %}
+<header class="flow-heading"><div><a href="{% url 'data_transfer' %}">← Import and export</a><h1>Recently deleted</h1><p>Restore personal records deleted in the last 30 days.</p></div><a class="btn" href="{% url 'inventory_activity' %}">Inventory activity and undo</a></header>
+{% for message in messages %}<p class="panel profile-notice" role="status">{{ message }}</p>{% endfor %}
+<section class="panel flow-card"><h2>Available to restore</h2>
+{% for row in deleted %}<div class="flow-row"><div><strong>{{ row.record_label }}</strong><p>{{ row.section|title }} · {{ row.created_at|date:"M j, Y" }}</p></div><form method="post">{% csrf_token %}<input type="hidden" name="activity" value="{{ row.pk }}"><button class="btn compact-button">Restore</button></form></div>{% empty %}<p class="flow-empty">No recently deleted records can be restored.</p>{% endfor %}
+</section>
+{% endblock %}

@@ -3,6 +3,7 @@
 {% block title %}{{ action }} {{ module_title }} · LifeOps{% endblock %}
 
 {% block content %}
+{% if module_title == "Personal inventory" and form.instance.pk %}<div class="flow-actions"><a class="btn" href="{% url 'inventory_care' form.instance.pk %}">Maintenance and warranty</a></div>{% endif %}
 <div class="narrow">
   <div class="page-heading">
     <div>

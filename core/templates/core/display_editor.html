@@ -1,0 +1,41 @@
+{% extends "core/base.html" %}
+{% block title %}Display settings · LifeOps{% endblock %}
+{% block content %}
+<div class="narrow-wide">
+  <header class="page-heading"><h1>{% if display %}Edit display{% else %}Create a shared display{% endif %}</h1></header>
+  <form method="post" class="career-edit">
+    {% csrf_token %}{{ form.non_field_errors }}
+    <fieldset class="panel profile-fields">
+      <legend>Display and access</legend>
+      {% include "core/career_form_field.html" with field=form.name %}
+      {% include "core/career_form_field.html" with field=form.mode %}
+      {% include "core/career_form_field.html" with field=form.calendar_view %}
+      {% include "core/career_form_field.html" with field=form.category %}
+      {% include "core/career_form_field.html" with field=form.time_zone %}
+      {% include "core/career_form_field.html" with field=form.expires_on %}
+    </fieldset>
+    <fieldset class="panel profile-fields display-options">
+      <legend>Panels and notifications</legend>
+      {% include "core/career_form_field.html" with field=form.show_calendar %}
+      {% include "core/career_form_field.html" with field=form.show_clock %}
+      {% if form.show_meals %}{% include "core/career_form_field.html" with field=form.show_meals %}{% endif %}
+      {% include "core/career_form_field.html" with field=form.show_alerts %}
+      {% if household %}
+        {% include "core/career_form_field.html" with field=form.show_household_chores %}
+        {% include "core/career_form_field.html" with field=form.show_household_notes %}
+        {% include "core/career_form_field.html" with field=form.show_household_stock %}
+      {% endif %}
+      <div class="career-notes-field">{% include "core/career_form_field.html" with field=form.announcement %}</div>
+    </fieldset>
+    <fieldset class="panel profile-fields display-options">
+      <legend>Local weather</legend>
+      {% include "core/career_form_field.html" with field=form.show_weather %}
+      {% include "core/career_form_field.html" with field=form.weather_place %}
+      {% include "core/career_form_field.html" with field=form.latitude %}
+      {% include "core/career_form_field.html" with field=form.longitude %}
+      <p class="career-notes-field muted">Use approximate coordinates for your city. Weather is supplied by Open-Meteo.</p>
+    </fieldset>
+    <div class="form-actions"><button class="btn primary">Save display</button><a class="btn" href="{{ manage_url }}">Cancel</a></div>
+  </form>
+</div>
+{% endblock %}

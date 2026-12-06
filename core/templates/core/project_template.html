@@ -1,0 +1,13 @@
+{% extends "core/base.html" %}{% load static %}
+{% block title %}Project template · LifeOps{% endblock %}
+{% block content %}
+<header class="flow-heading"><div><a href="{% url 'projects' %}">← Projects</a><h1>{% if template %}{{ template.title }}{% else %}New project template{% endif %}</h1><p>Use negative day offsets for preparation and positive offsets for follow-ups.</p></div>{% if template %}<a class="btn primary" href="{% url 'project_launch' template.pk %}">Start project</a>{% endif %}</header>
+{% include "core/addon_messages.html" %}
+<form class="panel flow-card flow-form" method="post" data-step-editor>{% csrf_token %}{{ form.as_p }}<h2>Checklist steps</h2>{{ steps.management_form }}{{ steps.non_form_errors }}
+<div data-step-rows>{% for step in steps %}<fieldset class="addon-step"><legend>Step {{ forloop.counter }}</legend>{{ step.non_field_errors }}{{ step.title.as_field_group }}{{ step.kind.as_field_group }}{{ step.basis.as_field_group }}{{ step.offset.as_field_group }}{{ step.DELETE.as_field_group }}</fieldset>{% endfor %}</div>
+<template data-step-template><fieldset class="addon-step"><legend>New step</legend>{{ steps.empty_form.title.as_field_group }}{{ steps.empty_form.kind.as_field_group }}{{ steps.empty_form.basis.as_field_group }}{{ steps.empty_form.offset.as_field_group }}{{ steps.empty_form.DELETE.as_field_group }}</fieldset></template>
+<div class="flow-actions"><button class="btn" type="button" data-add-step hidden>Add step</button><button class="btn primary" name="action" value="save">Save template</button></div>
+</form>
+{% if template %}<form class="flow-actions flow-spaced" method="post">{% csrf_token %}<button class="btn" name="action" value="copy">Duplicate template</button><details class="flow-menu"><summary>Delete template</summary><p>Projects already created from this template keep their checklists.</p><button class="btn danger" name="action" value="delete">Confirm delete</button></details></form>{% endif %}
+<script src="{% static 'core/js/project_steps.js' %}" defer></script>
+{% endblock %}

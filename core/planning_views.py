@@ -6,12 +6,14 @@ from django.contrib.auth.decorators import login_required
 from django.core.exceptions import ValidationError
 from django.http import Http404
 from django.shortcuts import get_object_or_404, redirect, render
+from django.urls import reverse
 from django.views.decorators.cache import never_cache
 from django.views.decorators.http import require_http_methods
 from django.utils import timezone
 
 from .connected_records import RECORD_FORMS, RecordConflict, finance_values, record_data, records_for, save_record
 from .models import ActivityEntry
+from .meal_planning import requested_date
 
 
 class FinanceEventForm(forms.Form):
@@ -43,7 +45,10 @@ def finance_event(request, section, pk):
     before = record_data(section, record)
     form = FinanceEventForm(
         request.POST if request.method == "POST" else None, section=section,
-        initial={"date": timezone.localdate(), "revision": before["revision"], "request_id": uuid4()},
+        initial={
+            "date": requested_date(request.GET.get("month")) if section == "budget" else timezone.localdate(),
+            "revision": before["revision"], "request_id": uuid4(),
+        },
     )
     if request.method == "POST" and form.is_valid():
         data = form.cleaned_data
@@ -51,8 +56,11 @@ def finance_event(request, section, pk):
             user=request.user, section=section, request_id=data["request_id"],
             action=operation, record_id=pk,
         ).exists()
+        listing = reverse("module_list", kwargs={"module": section})
+        if section == "budget":
+            listing = f"{listing}?month={data['date'].replace(day=1).isoformat()}"
         if previous:
-            return redirect("module_list", module=section)
+            return redirect(listing)
         if data["revision"] != before["revision"]:
             form.add_error(None, "This record changed. Reload this page before trying again.")
         else:
@@ -73,7 +81,7 @@ def finance_event(request, section, pk):
                 except (RecordConflict, ValidationError) as error:
                     form.add_error(None, str(error))
                 else:
-                    return redirect("module_list", module=section)
+                    return redirect(listing)
             else:
                 for errors in model_form.errors.values():
                     for error in errors:

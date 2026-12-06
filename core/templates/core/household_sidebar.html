@@ -1,0 +1,23 @@
+<nav class="household-sidebar-nav" aria-label="Household workspace">
+  <a class="household-back" href="{% url 'dashboard' %}"><span aria-hidden="true">←</span> Personal workspace</a>
+  {% if household_menu.home %}
+    {% include "core/sidebar_groups.html" with groups=household_menu.groups %}
+    <a class="household-sidebar-settings" href="{% url 'household_sidebar_settings' household_menu.home.pk %}"{% if request.resolver_match.url_name == "household_sidebar_settings" %} aria-current="page"{% endif %}>Customize sidebar</a>
+    <details class="household-switch">
+      <summary>Switch household</summary>
+      {% for home in household_menu.homes %}
+        <a href="{% url 'household_home' home.pk %}"{% if home.pk == household_menu.home.pk %} aria-current="location"{% endif %}>{{ home.name }}</a>
+      {% endfor %}
+      <a href="{% url 'household_list' %}">View all households</a>
+    </details>
+  {% else %}
+    <div class="household-sidebar-group">
+      <a href="{% url 'household_list' %}" aria-current="page">Your households</a>
+      <a href="{% url 'household_list' %}#new-household">Create household</a>
+    </div>
+    <div class="household-sidebar-group">
+      {% if household_menu.homes %}<p class="nav-label">Switch to</p>{% endif %}
+      {% for home in household_menu.homes %}<a href="{% url 'household_home' home.pk %}">{{ home.name }}</a>{% endfor %}
+    </div>
+  {% endif %}
+</nav>

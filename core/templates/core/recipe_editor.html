@@ -6,7 +6,8 @@
     <h1>{% if recipe %}Edit{% else %}Add{% endif %} recipe</h1>
   </header>
   <div class="panel form-panel">
-    <form method="post">
+    {% if import_review %}<p>Review ingredient names, quantities, instructions, and per-serving nutrition before saving.</p>{% endif %}
+    <form method="post"{% if import_review %} action="{% url 'recipe_add' %}"{% endif %}>
       {% csrf_token %}
       {{ form.non_field_errors }}
       {% for field in form.hidden_fields %}{{ field }}{{ field.errors }}{% endfor %}

@@ -1,0 +1,34 @@
+{% extends "core/base.html" %}
+{% block title %}Weekly review · {{ household.name }}{% endblock %}
+{% block content %}
+<header class="flow-heading"><div><a href="{% url 'household_home' household.pk %}">{{ household.name }}</a><h1>Weekly review</h1><p>{{ start|date:"M j" }}–{{ end|date:"M j, Y" }}</p></div>
+<nav class="flow-actions" aria-label="Review week"><a class="btn" href="?date={{ previous|date:'Y-m-d' }}">Previous week</a><a class="btn" href="?">This week</a><a class="btn" href="?date={{ following|date:'Y-m-d' }}">Next week</a></nav></header>
+<div class="flow-layout">
+  <div class="flow-stack">
+    <section class="panel flow-card"><h2>Chores to assign</h2>
+      {% for task in chores %}<div class="flow-row"><div><strong>{{ task.title }}</strong><p>Due {{ task.due_on|date:"M j" }}</p></div><a class="btn compact-button" href="{% url 'household_record_edit' household.pk 'chores' task.pk %}">Assign</a></div>{% endfor %}
+      {% for task in undated %}<div class="flow-row"><strong>{{ task.title }}</strong><a class="btn compact-button" href="{% url 'household_record_edit' household.pk 'chores' task.pk %}">Assign or schedule</a></div>{% endfor %}
+      {% if not chores and not undated %}<p class="flow-empty">No unassigned chores need attention.</p>{% endif %}
+    </section>
+    <section class="panel flow-card"><div class="flow-card-heading"><h2>Away this week</h2><a href="{% url 'household_away' household.pk %}">Manage coverage</a></div>
+      {% for period in away_periods %}<div class="flow-row"><strong>{{ period.member.username }}</strong><span>{{ period.starts_on|date:"M j" }}–{{ period.ends_on|date:"M j" }}</span></div>{% empty %}<p class="flow-empty">No away periods this week.</p>{% endfor %}
+    </section>
+    <section class="panel flow-card"><h2>Pending handoffs</h2>
+      {% for item in handoffs %}<div class="flow-row"><div><strong>{{ item.task.title }}</strong><p>Waiting for {{ item.recipient.username }}</p></div><a href="{% url 'household_chore_workflow' household.pk item.task_id %}">View request</a></div>
+      {% empty %}<p class="flow-empty">No handoffs are waiting.</p>{% endfor %}
+    </section>
+  </div>
+  <div class="flow-stack">
+    <section class="panel flow-card"><div class="flow-card-heading"><h2>Bills and expenses</h2><a href="{% url 'household_reconciliation' household.pk %}?date={{ start|date:'Y-m-d' }}">Monthly view</a></div>
+      {% for due, bill in expected %}<div class="flow-row"><div><strong>{{ bill.title }}</strong><p>Expected {{ due|date:"M j" }} · {{ bill.amount }} USD</p></div><a href="{% url 'household_record_edit' household.pk 'expenses' bill.pk %}">View recurrence</a></div>{% endfor %}
+      {% for bill in expenses %}<div class="flow-row"><div><strong>{{ bill.title }}</strong><p>{{ bill.spent_on|date:"M j" }} · {{ bill.amount }} USD</p></div><a href="{% url 'household_record_edit' household.pk 'expenses' bill.pk %}">View expense</a></div>{% endfor %}
+      {% if not expected and not expenses %}<p class="flow-empty">No bills or expenses for this week.</p>{% endif %}
+    </section>
+    <section class="panel flow-card"><div class="flow-card-heading"><h2>Low stock</h2><a href="{% url 'household_shopping' household.pk %}">Open shopping</a></div>
+      {% for item in low_stock %}<div class="flow-row"><a href="{% url 'household_record_edit' household.pk 'inventory' item.pk %}">{{ item.name }}</a><span>{{ item.quantity|floatformat:"-2" }} {{ item.unit }}</span></div>
+      {% empty %}<p class="flow-empty">No shared supplies are low.</p>{% endfor %}
+      {% if low_stock %}<form method="post" action="{% url 'household_shopping' household.pk %}">{% csrf_token %}<button class="btn" name="action" value="low">Add low-stock items to shopping</button></form>{% endif %}
+    </section>
+  </div>
+</div>
+{% endblock %}

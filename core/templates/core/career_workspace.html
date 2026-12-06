@@ -1,0 +1,62 @@
+{% extends "core/base.html" %}
+{% block title %}Career · LifeOps{% endblock %}
+{% block content %}
+<header class="page-heading">
+  <h1>Career</h1>
+  <a class="btn primary" href="{% url 'module_add' 'career' %}">Track application</a>
+</header>
+<section class="dashboard-metrics career-metrics" aria-label="Career summary">
+  <a class="metric" href="?view=list&amp;filter=active"><span>Active pipeline</span><strong>{{ active_count }}</strong></a>
+  <a class="metric" href="?view=list&amp;attention=1"><span>Due within 7 days or overdue</span><strong>{{ attention_count }}</strong></a>
+  <a class="metric" href="?view=list&amp;filter=interviewing"><span>Interviewing</span><strong>{{ interview_count }}</strong></a>
+  <a class="metric" href="?view=list&amp;filter=offer"><span>Offers</span><strong>{{ offer_count }}</strong></a>
+</section>
+<div class="page-toolbar">
+  <nav class="view-tabs" aria-label="Career views">
+    <a href="{% querystring view='board' filter=None page=None %}"{% if not list_view %} aria-current="true"{% endif %}>Pipeline</a>
+    <a href="{% querystring view='list' page=None %}"{% if list_view %} aria-current="true"{% endif %}>List</a>
+  </nav>
+  <a href="?view=list&amp;attention=1">Due soon and overdue</a>
+</div>
+<form method="get" class="panel page-toolbar requirement-filters">
+  <input type="hidden" name="view" value="{% if list_view %}list{% else %}board{% endif %}">
+  <label class="requirement-query">Search<input type="search" name="q" value="{{ query }}" placeholder="Company, role, location, contact, or notes" maxlength="120"></label>
+  <label>Stage<select name="filter">
+    <option value="">All stages</option>
+    <option value="active"{% if status == "active" %} selected{% endif %}>Active only</option>
+    {% for key, label in statuses %}<option value="{{ key }}"{% if status == key %} selected{% endif %}>{{ label }}</option>{% endfor %}
+  </select></label>
+  <label class="career-attention"><input type="checkbox" name="attention" value="1"{% if needs_attention %} checked{% endif %}> Due within 7 days or overdue</label>
+  <button class="btn">Apply</button>
+</form>
+{% if list_view %}
+  <section class="panel table-panel" aria-label="Matching applications">
+    {% for application in page %}
+      {% include "core/career_application_card.html" with is_list=True %}
+    {% empty %}
+      <div class="empty-state"><h2>No matching applications</h2><p>Change your filters or add an application.</p></div>
+    {% endfor %}
+  </section>
+  {% if page.has_other_pages %}
+    <nav class="view-tabs requirement-pages" aria-label="Application pages">
+      {% if page.has_previous %}<a href="{% querystring page=page.previous_page_number %}">Previous</a>{% endif %}
+      <span>Page {{ page.number }} of {{ page.paginator.num_pages }}</span>
+      {% if page.has_next %}<a href="{% querystring page=page.next_page_number %}">Next</a>{% endif %}
+    </nav>
+  {% endif %}
+{% else %}
+  <div class="career-board" aria-label="Applications by stage">
+    {% for group in groups %}
+      <section class="panel career-stage">
+        <header><h2>{{ group.label }}</h2><span>{{ group.count }}</span></header>
+        {% for application in group.items %}
+          {% include "core/career_application_card.html" %}
+        {% empty %}
+          <p class="muted career-empty">No applications</p>
+        {% endfor %}
+        {% if group.has_more %}<a class="career-more" href="{% querystring filter=group.key view='list' page=None %}">View all {{ group.count }}</a>{% endif %}
+      </section>
+    {% endfor %}
+  </div>
+{% endif %}
+{% endblock %}

@@ -1,0 +1,18 @@
+<div class="admin-metrics" aria-label="Site status">
+  <a class="panel admin-metric" href="?tab=availability"><span>Service</span>
+    <strong class="{% if control.maintenance %}status-alert{% else %}status-good{% endif %}">{% if control.maintenance %}Maintenance{% else %}Online{% endif %}</strong>
+  </a>
+  <a class="panel admin-metric" href="?tab=availability"><span>Features enabled</span><strong>{{ enabled_count }} / {{ feature_count }}</strong></a>
+  <a class="panel admin-metric" href="?tab=accounts&amp;state=active"><span>Active accounts</span><strong>{{ active_count }}</strong></a>
+  <a class="panel admin-metric" href="?tab=accounts#invitations"><span>Pending invitations</span><strong>{{ pending_count }}</strong></a>
+</div>
+<section class="panel">
+  <div class="admin-panel-head"><h2>Active announcements</h2><a href="?tab=announcements">Edit announcements</a></div>
+  {% if control.banner %}<p class="site-banner notice-{{ control.banner_level }}">{{ control.banner }}</p>{% endif %}
+  {% if control.login_notice %}<p><strong>Login notice</strong><br>{{ control.login_notice|linebreaksbr }}</p>{% endif %}
+  {% if not control.banner and not control.login_notice %}<p class="admin-empty">No active announcements.</p>{% endif %}
+</section>
+<section class="panel">
+  <div class="admin-panel-head"><h2>Recent admin activity</h2><a href="?tab=audit">Open audit log</a></div>
+  {% for entry in recent_logs %}{% include "core/admin_audit_row.html" %}{% empty %}<p class="admin-empty">No recorded actions.</p>{% endfor %}
+</section>

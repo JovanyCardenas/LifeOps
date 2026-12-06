@@ -1,0 +1,32 @@
+{% extends "core/base.html" %}
+{% block title %}{% if meal %}Confirm cooked meal{% else %}Review meal shopping{% endif %} · LifeOps{% endblock %}
+{% block content %}
+<header class="flow-heading"><div><a href="{{ plan_url }}">← Meal planner</a><h1>{% if meal %}{{ meal.recipe_name }}{% else %}Review meal shopping{% endif %}</h1><p>{% if meal %}Confirm what came out of stock before marking this meal cooked.{% else %}{{ start|date:"M j" }}–{{ end|date:"M j, Y" }} · Missing amounts account for stock and open shopping items.{% endif %}</p></div><a class="btn" href="{% url 'personal_shopping' %}">Personal shopping list</a></header>
+<section class="panel flow-card flow-spaced">
+  <form method="get" class="flow-form">
+    {% if not meal %}<label>Week containing<input type="date" name="start" value="{{ start|date:'Y-m-d' }}"></label>{% endif %}
+    {{ destination.household.as_field_group }}<button class="btn">Update preview</button>
+  </form>
+</section>
+{% if meal.cooked %}
+<section class="panel flow-card"><h2>Cooked on {{ meal.cooked.cooked_at|date:"M j, Y" }}</h2>
+{% for row in meal.cooked.deducted %}<div class="flow-row"><strong>{{ row.name }}</strong><span>{{ row.quantity }} {{ row.unit }}</span></div>{% empty %}<p class="flow-empty">No stock was deducted.</p>{% endfor %}</section>
+{% else %}
+<form method="post" class="panel flow-card flow-form">{% csrf_token %}
+  <input type="hidden" name="preview" value="{{ preview }}"><input type="hidden" name="household" value="{{ household_id }}">
+  {{ destination.non_field_errors }}
+  <h2>{% if meal %}Ingredients to deduct{% else %}Ingredients for this week{% endif %}</h2>
+  {% for row in rows %}<div class="flow-row"><div>
+    <label>{% if meal and row.available or not meal and row.missing %}<input type="checkbox" name="ingredients" value="{{ row.index }}" checked>{% endif %} {{ row.name }}</label>
+    <p>{{ row.needed }} {{ row.unit }} needed · {{ row.available|floatformat:"-2" }} in stock{% if not meal %} · {{ row.listed|floatformat:"-2" }} already on list{% endif %}</p></div>
+    {% if meal and row.available %}
+      <label class="meal-use">Amount used ({{ row.unit }})
+        <input type="number" aria-label="Amount of {{ row.name }} used" name="used_{{ row.index }}" value="{{ row.deduct }}" min="0" max="{{ row.available|stringformat:'s' }}" step="{{ row.step }}">
+      </label>
+    {% elif not meal %}<span class="flow-badge">{{ row.missing|floatformat:"-2" }} to buy</span>{% endif %}</div>
+  {% empty %}<p class="flow-empty">No measured ingredients to review.</p>{% endfor %}
+  {% if manual %}<p class="muted">Check these separately because the amount or recipe is missing:</p><ul>{% for label in manual %}<li>{{ label }}</li>{% endfor %}</ul>{% endif %}
+  <p><button class="btn primary">{% if meal %}Confirm cooked{% else %}Add selected to shopping{% endif %}</button></p>
+</form>
+{% endif %}
+{% endblock %}

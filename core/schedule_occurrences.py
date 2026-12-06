@@ -8,11 +8,15 @@ from .models import ScheduleEvent
 
 
 def schedule_occurrences(user, first_day, last_day, category=""):
-    """Expand dates inclusively using the site's local time zone."""
+    return expand_occurrences(ScheduleEvent.objects.filter(user=user), first_day, last_day, category)
+
+
+def expand_occurrences(queryset, first_day, last_day, category=""):
+    """Expand dates inclusively using the active time zone."""
     zone = timezone.get_current_timezone()
     first = datetime.combine(first_day, time.min, tzinfo=zone)
     end = datetime.combine(last_day + timedelta(days=1), time.min, tzinfo=zone)
-    events = ScheduleEvent.objects.filter(user=user, starts_at__lt=end).filter(
+    events = queryset.filter(starts_at__lt=end).filter(
         Q(ends_at__gte=first) | (
             Q(repeat_frequency__in=("daily", "weekdays", "weekly"))
             & Q(repeat_until__gte=first_day - timedelta(days=1))

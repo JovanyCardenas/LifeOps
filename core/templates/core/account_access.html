@@ -1,0 +1,22 @@
+{% extends "core/base.html" %}
+{% block title %}Account access · LifeOps{% endblock %}
+{% block content %}
+<header class="flow-heading"><div><a href="{% url 'workspace_settings' %}">Settings</a><h1>Account access</h1><p>Review signed-in sessions and links or tools that have access.</p></div><a class="btn" href="{% url 'data_transfer' %}">Backup and recovery</a></header>
+{% include "core/addon_messages.html" %}
+<div class="flow-layout">
+<section class="panel flow-card"><h2>Active sessions</h2>
+{% for row in sessions %}<div class="flow-row"><div><strong>{% if row.key == current_key %}Current session{% else %}Signed-in session{% endif %}</strong><p>{{ row.started_at|date:"M j, Y · g:i A" }}</p>{% if row.device %}<small>{{ row.device }}</small>{% endif %}</div>
+{% if row.key != current_key %}<form method="post">{% csrf_token %}<input type="hidden" name="session" value="{{ row.pk }}"><button class="btn compact-button" name="action" value="revoke">Sign out</button></form>{% endif %}</div>
+{% empty %}<p class="flow-empty">No tracked sessions.</p>{% endfor %}
+<p class="muted">Sessions started before this feature appear when they visit this page or sign in again.</p>
+{% if sessions|length > 1 %}<details class="flow-menu"><summary>Sign out all other sessions</summary><form method="post">{% csrf_token %}<button class="btn" name="action" value="others">Confirm sign out</button></form></details>{% endif %}
+</section>
+<section class="panel flow-card"><h2>Links and connected tools</h2>
+{% if "tokens" not in disabled_features %}<div class="flow-row"><a href="{% url 'inventory_tokens' %}">Personal connected tools</a><span class="flow-badge">{{ tools }} active</span></div>{% endif %}
+{% if "displays" not in disabled_features %}<div class="flow-row"><a href="{% url 'display_manage' %}">Personal display links</a><span class="flow-badge">{{ displays }} active</span></div>{% endif %}
+<div class="flow-row"><a href="{% url 'calendar_feeds' %}">Calendar subscriptions</a><span class="flow-badge">{{ feeds }} active</span></div>
+{% if owned_homes and "households" not in disabled_features %}<h3>Households you own</h3>
+{% for home in owned_homes %}<div class="flow-row"><div><strong>{{ home.name }}</strong><div class="flow-actions"><a href="{% url 'household_handbook_links' home.pk %}">Guest links</a>{% if "tokens" not in disabled_features %}<a href="{% url 'household_tokens' home.pk %}">Connected tools</a>{% endif %}{% if "displays" not in disabled_features %}<a href="{% url 'household_display_manage' home.pk %}">Displays</a>{% endif %}</div></div></div>{% endfor %}
+<p class="muted">{{ guest_count }} active handbook guest link{{ guest_count|pluralize }} across your households.</p>{% endif %}
+</section></div>
+{% endblock %}

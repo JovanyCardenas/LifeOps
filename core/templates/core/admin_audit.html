@@ -1,0 +1,20 @@
+<section class="panel">
+  <h2>Audit log</h2>
+  <form method="get" class="admin-filter">
+    <input type="hidden" name="tab" value="audit">
+    <label>Find an action<input type="search" name="q" value="{{ q }}" maxlength="120" placeholder="Actor, action, or details"></label>
+    <label>Action<select name="action">
+      <option value="">All actions</option>{% for action in audit_actions %}<option value="{{ action }}"{% if audit_action == action %} selected{% endif %}>{{ action }}</option>{% endfor %}
+    </select></label>
+    <label>Period<select name="period">
+      <option value="">All time</option>
+      <option value="7"{% if period == "7" %} selected{% endif %}>Last 7 days</option>
+      <option value="30"{% if period == "30" %} selected{% endif %}>Last 30 days</option>
+    </select></label>
+    <button class="btn primary">Apply</button>
+    {% if q or audit_action or period %}<a class="btn" href="?tab=audit">Clear</a>{% endif %}
+  </form>
+  <p class="admin-result-count">{{ audit_page.paginator.count }} recorded action{{ audit_page.paginator.count|pluralize }}</p>
+  {% for entry in audit_page %}{% include "core/admin_audit_row.html" %}{% empty %}<p class="admin-empty">No recorded actions match these filters.</p>{% endfor %}
+  {% include "core/household_pagination.html" with page=audit_page %}
+</section>

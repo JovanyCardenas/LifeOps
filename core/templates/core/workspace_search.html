@@ -1,0 +1,39 @@
+{% extends "core/base.html" %}
+{% block title %}Search · LifeOps{% endblock %}
+{% block content %}
+<div class="narrow-wide">
+  <div class="page-heading"><h1>Search workspace</h1></div>
+  <form class="panel workspace-search" role="search" action="{% url 'workspace_search' %}" method="get">
+    <div>
+      <label for="workspace-query">Find a section or record</label>
+      <input id="workspace-query" name="q" type="search" value="{{ search_query }}" maxlength="120"
+             placeholder="Try Profile, a recipe, or a household name" required>
+    </div>
+    <button class="btn primary">Search</button>
+  </form>
+  {% if sections %}
+    <section class="panel search-results">
+      <h2>Sections and households</h2>
+      <ul>{% for section in sections %}<li><a href="{{ section.url }}">{{ section.label }}</a></li>{% endfor %}</ul>
+    </section>
+  {% endif %}
+  {% if groups %}
+    {% for group in groups %}
+      <section class="panel search-results">
+        <h2>{{ group.label }}</h2>
+        {% if group.has_more %}<p>Showing the first {{ result_limit }} matches. Refine your search to see others.</p>{% endif %}
+        <ul>
+          {% for result in group.results %}
+            <li><a href="{{ result.url }}">{{ result.label }}</a></li>
+          {% endfor %}
+        </ul>
+      </section>
+    {% endfor %}
+  {% elif search_query and not sections %}
+    <section class="empty-state panel search-results">
+      <h2>No matches</h2>
+      <p>Try fewer words or a different term.</p>
+    </section>
+  {% endif %}
+</div>
+{% endblock %}

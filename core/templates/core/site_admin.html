@@ -1,0 +1,31 @@
+{% extends "core/base.html" %}
+{% load static %}
+{% block title %}Site administration · LifeOps{% endblock %}
+{% block page_styles %}<link rel="stylesheet" href="{% static 'core/css/site_admin.css' %}">{% endblock %}
+{% block content %}
+<header class="page-heading admin-heading">
+  <div><a href="{% url 'workspace_settings' %}">← Settings</a><h1>Site administration</h1><p>Manage site availability, announcements, and accounts.</p></div>
+  <a class="btn" href="{% url 'admin:index' %}">Open Django admin</a>
+</header>
+{% for message in messages %}<p class="panel profile-notice" role="status">{{ message }}</p>{% endfor %}
+<div class="admin-workspace">
+  <nav class="panel admin-navigation" aria-label="Site administration">
+    {% for key, label in tabs.items %}
+      <a href="{% url 'site_admin' %}{% if key != 'overview' %}?tab={{ key }}{% endif %}"{% if tab == key %} aria-current="page"{% endif %}>{{ label }}</a>
+    {% endfor %}
+  </nav>
+  <div class="admin-main">
+    {% if tab == "overview" %}
+      {% include "core/admin_overview.html" %}
+    {% elif tab == "availability" or tab == "announcements" %}
+      {% include "core/admin_configuration.html" %}
+    {% elif tab == "accounts" %}
+      {% include "core/admin_accounts.html" %}
+    {% elif tab == "commands" %}
+      {% include "core/admin_commands.html" %}
+    {% elif tab == "audit" %}
+      {% include "core/admin_audit.html" %}
+    {% endif %}
+  </div>
+</div>
+{% endblock %}

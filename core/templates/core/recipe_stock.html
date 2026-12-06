@@ -1,0 +1,11 @@
+<div class="recipe-stock">
+  {% if match.ready %}
+    <p class="status-good">Pantry has enough for this recipe.</p>
+  {% endif %}
+  {% if match.missing %}
+    <p><strong>Missing or short:</strong> {{ match.missing|join:", " }}</p>
+  {% endif %}
+  {% if match.check %}
+    <p><strong>Check quantities or units:</strong> {{ match.check|join:", " }}</p>
+  {% endif %}
+</div>

@@ -1,0 +1,55 @@
+{% extends "core/base.html" %}
+{% block title %}Habits · LifeOps{% endblock %}
+{% block content %}
+<header class="page-heading">
+  <div><h1>Habits</h1><p>{{ start|date:"M j" }} – {{ week|last|date:"M j, Y" }}</p></div>
+  <a class="btn primary" href="{% url 'module_add' 'habits' %}">Add habit</a>
+</header>
+<div class="page-toolbar">
+  <nav class="view-tabs" aria-label="Habit weeks">
+    <a href="?start={{ previous|date:'Y-m-d' }}">Previous week</a>
+    <a href="?start={{ today|date:'Y-m-d' }}">This week</a>
+    {% if following <= today %}<a href="?start={{ following|date:'Y-m-d' }}">Next week</a>{% endif %}
+  </nav>
+  <strong>{{ goals_met }} of {{ rows|length }} weekly targets met</strong>
+</div>
+<div class="habit-list">
+  {% for row in rows %}
+    <section class="panel habit-card">
+      <header class="page-toolbar">
+        <div><h2>{{ row.habit.name }}</h2>
+          <p{% if row.met %} class="status-good"{% endif %}>{{ row.count }} of {{ row.habit.target_per_week }} weekly check-ins{% if row.met %} · Target met{% endif %}</p></div>
+        <div class="heading-actions"><a href="{% url 'module_edit' 'habits' row.habit.pk %}">Edit</a>
+          <a class="danger-link" href="{% url 'module_delete' 'habits' row.habit.pk %}">Delete</a></div>
+      </header>
+      <div class="habit-week">
+        {% for day in row.days %}
+          <div class="habit-day{% if day.date == today %} habit-today{% endif %}">
+            <time datetime="{{ day.date|date:'Y-m-d' }}"{% if day.date == today %} aria-current="date"{% endif %}>{{ day.date|date:"D j" }}</time>
+            {% if day.future %}
+              <span class="muted">—<span class="visually-hidden">Future date</span></span>
+            {% else %}
+              <form method="post" action="{% url 'habit_check_in' row.habit.pk %}">
+                {% csrf_token %}
+                <input type="hidden" name="date" value="{{ day.date|date:'Y-m-d' }}">
+                <button type="submit" name="status" value="{% if day.done %}undo{% else %}done{% endif %}"
+                        class="btn habit-toggle{% if day.done %} habit-done{% endif %}"
+                        aria-label="{% if day.done %}Undo{% else %}Check in for{% endif %} {{ row.habit.name }} on {{ day.date|date:'l, M j' }}">
+                  {% if day.done %}✓{% else %}+{% endif %}
+                </button>
+              </form>
+            {% endif %}
+          </div>
+        {% endfor %}
+      </div>
+      <dl class="habit-facts">
+        <div><dt>Current streak</dt><dd>{{ row.streak }} day{{ row.streak|pluralize }}</dd></div>
+        <div><dt>Best streak</dt><dd>{{ row.best }} day{{ row.best|pluralize }}</dd></div>
+        <div><dt>Last 30 days</dt><dd>{{ row.recent }} check-in{{ row.recent|pluralize }}</dd></div>
+      </dl>
+    </section>
+  {% empty %}
+    <div class="panel empty-state"><h2>No habits yet</h2><p>Add a habit and choose how often you want to check in each week.</p></div>
+  {% endfor %}
+</div>
+{% endblock %}

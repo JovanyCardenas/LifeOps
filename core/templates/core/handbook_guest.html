@@ -1,0 +1,4 @@
+{% load static %}<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="referrer" content="no-referrer"><title>{{ label }} · LifeOps guest handbook</title>{% include "core/app_icons.html" %}<link rel="stylesheet" href="{% static 'core/css/app.css' %}"></head>
+<body><main class="page-wrap narrow"><header class="flow-heading"><div><p>LifeOps guest handbook</p><h1>{{ label }}</h1></div></header><div class="flow-stack">
+{% for page in pages %}<article class="panel flow-card"><span class="flow-badge">{{ page.category }}</span><h2>{{ page.title }}</h2><div class="addon-content">{{ page.body|linebreaksbr }}</div>{% if page.checklist %}<ul>{% for step in page.checklist %}<li>{{ step.text }}</li>{% endfor %}</ul>{% endif %}</article>{% endfor %}
+</div></main></body></html>

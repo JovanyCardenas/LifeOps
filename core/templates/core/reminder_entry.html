@@ -1,0 +1,22 @@
+<article class="flow-row reminder-row{% if not item.read %} reminder-unread{% endif %}">
+  <div class="reminder-content">
+    <span class="flow-badge{% if item.overdue %} flow-warning{% endif %}">{% if item.overdue %}Overdue{% else %}{{ item.category }}{% endif %}</span>
+    <a class="flow-row-title" href="{{ item.url }}">{{ item.title }}</a>
+    <small>{{ item.subtitle }} · {{ item.date_label }} <time datetime="{{ item.due|date:'Y-m-d' }}">{{ item.due|date:"M j" }}</time></small>
+    {% if item.snoozed_until %}<small>Snoozed until {{ item.snoozed_until|date:"M j, g:i A" }}</small>{% endif %}
+  </div>
+  <form method="post">
+    {% csrf_token %}<input type="hidden" name="key" value="{{ item.key }}">
+    {% if item.snoozed_until %}
+      <button class="btn compact-button" name="action" value="unsnooze">Unsnooze</button>
+    {% else %}
+    <button class="btn compact-button" name="action" value="{% if item.read %}unread{% else %}read{% endif %}">
+      {% if item.read %}Mark unread{% else %}Mark read{% endif %}<span class="visually-hidden">: {{ item.title }}</span>
+    </button>
+    {% if not item.read %}<details class="flow-menu"><summary>Snooze</summary><div class="flow-actions">
+      <button class="btn compact-button" name="action" value="snooze_hour">1 hour</button>
+      <button class="btn compact-button" name="action" value="snooze_day">1 day</button>
+    </div></details>{% endif %}
+    {% endif %}
+  </form>
+</article>

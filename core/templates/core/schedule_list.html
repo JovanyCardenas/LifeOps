@@ -1,52 +1,82 @@
-{% extends 'core/base.html' %}
-{% block title %}Schedule - LifeOps{% endblock %}
+{% extends "core/base.html" %}
+{% load lifeops_calendar %}
+{% block title %}Schedule · LifeOps{% endblock %}
 {% block content %}
 <header class="page-heading">
-  <div><h1>Schedule</h1><p>{{ schedule_start|date:"M j" }} – {{ schedule_end|date:"M j, Y" }}</p></div>
+  <div>
+    <h1>Schedule</h1>
+    <p>{% if schedule_mode == "month" %}{{ schedule_start|date:"F Y" }}{% else %}{{ schedule_start|date:"M j, Y" }} – {{ schedule_end|date:"M j, Y" }}{% endif %}</p>
+  </div>
   <a class="btn primary" href="{% url 'module_add' 'schedule' %}">Add event</a>
 </header>
-<section class="panel form-panel">
-  <form class="form-actions" method="get">
-    <label for="schedule-start">Start date</label>
-    <input id="schedule-start" type="date" name="start" value="{{ schedule_start|date:'Y-m-d' }}">
-    <label for="schedule-days">Range</label>
-    <select id="schedule-days" name="days">
+<div class="page-toolbar">
+  <nav class="view-tabs" aria-label="Schedule view">
+    {% for key, label in schedule_views %}
+      <a href="?view={{ key }}&amp;start={{ schedule_anchor|date:'Y-m-d' }}&amp;category={{ schedule_category }}&amp;days={{ schedule_days }}"{% if key == schedule_mode %} aria-current="true"{% endif %}>{{ label }}</a>
+    {% endfor %}
+  </nav>
+  <nav class="view-tabs" aria-label="Schedule dates">
+    <a href="?view={{ schedule_mode }}&amp;start={{ schedule_previous|date:'Y-m-d' }}&amp;days={{ schedule_days }}&amp;category={{ schedule_category }}">Previous</a>
+    <a href="?view={{ schedule_mode }}&amp;start={{ schedule_today|date:'Y-m-d' }}&amp;days={{ schedule_days }}&amp;category={{ schedule_category }}">Today</a>
+    <a href="?view={{ schedule_mode }}&amp;start={{ schedule_next|date:'Y-m-d' }}&amp;days={{ schedule_days }}&amp;category={{ schedule_category }}">Next</a>
+  </nav>
+</div>
+<form class="panel page-toolbar schedule-filters" method="get">
+  <input type="hidden" name="view" value="{{ schedule_mode }}">
+  <label>Jump to date<input type="date" name="start" value="{{ schedule_anchor|date:'Y-m-d' }}"></label>
+  {% if schedule_mode == "list" %}
+    <label>Range<select name="days">
       <option value="7"{% if schedule_days == 7 %} selected{% endif %}>7 days</option>
       <option value="30"{% if schedule_days == 30 %} selected{% endif %}>30 days</option>
-    </select>
-    <label for="schedule-category">Category</label>
-    <select id="schedule-category" name="category">
-      <option value="">All categories</option>
-      {% for key, label in schedule_categories %}
-        <option value="{{ key }}"{% if key == schedule_category %} selected{% endif %}>{{ label }}</option>
-      {% endfor %}
-    </select>
-    <button class="btn ghost">Apply</button>
-    <a href="?start={{ schedule_previous|date:'Y-m-d' }}&amp;days={{ schedule_days }}&amp;category={{ schedule_category }}">Previous</a>
-    <a href="?start={{ schedule_next|date:'Y-m-d' }}&amp;days={{ schedule_days }}&amp;category={{ schedule_category }}">Next</a>
-  </form>
-  <div class="record-list">
+    </select></label>
+  {% endif %}
+  <label>Category<select name="category">
+    <option value="">All categories</option>
+    {% for key, label in schedule_categories %}
+      <option value="{{ key }}"{% if key == schedule_category %} selected{% endif %}>{{ label }}</option>
+    {% endfor %}
+  </select></label>
+  <button class="btn">Apply</button>
+</form>
+{% if schedule_mode == "list" %}
+  <section class="panel table-panel" aria-label="Scheduled events">
     {% for item in occurrences %}
-      <div class="record-row">
+      <article class="record-row">
         <div class="record-main">
           <strong>{{ item.title }}</strong>
           <span>{{ item.starts_at|date:"D, M j, g:i A" }} – {{ item.ends_at|date:"D, M j, g:i A" }}</span>
           <span>{{ item.get_category_display }}{% if item.location %} · {{ item.location }}{% endif %}</span>
         </div>
         <div class="record-meta">
+          {% if not viewing_as %}<a href="{% google_calendar_link item %}" rel="noreferrer">Add to Google Calendar</a>{% endif %}
           {% if item.repeat_frequency != "none" %}
             <span>{{ item.get_repeat_frequency_display }} through {{ item.repeat_until|date:"M j" }}</span>
-            <a href="{% url 'module_edit' 'schedule' item.pk %}">Edit series</a>
-            <a class="danger-link" href="{% url 'module_delete' 'schedule' item.pk %}">Delete series</a>
-          {% else %}
-            <a href="{% url 'module_edit' 'schedule' item.pk %}">Edit</a>
-            <a class="danger-link" href="{% url 'module_delete' 'schedule' item.pk %}">Delete</a>
           {% endif %}
+          <a href="{% url 'module_edit' 'schedule' item.pk %}">Edit{% if item.repeat_frequency != "none" %} series{% endif %}</a>
+          <a class="danger-link" href="{% url 'module_delete' 'schedule' item.pk %}">Delete{% if item.repeat_frequency != "none" %} series{% endif %}</a>
         </div>
-      </div>
+      </article>
     {% empty %}
-      <p>No events in this date range.</p>
+      <div class="empty-state">No events in this date range.</div>
+    {% endfor %}
+  </section>
+{% else %}
+  <div class="calendar-grid calendar-{{ schedule_mode }}">
+    {% for week in schedule_weeks %}
+      {% for day in week %}
+        <section class="calendar-day{% if not day.in_range %} calendar-outside{% endif %}{% if day.today %} calendar-today{% endif %}{% if day.events %} calendar-has-events{% endif %}" aria-label="{{ day.date|date:'l, F j, Y' }}">
+          <h2><time datetime="{{ day.date|date:'Y-m-d' }}"{% if day.today %} aria-current="date"{% endif %}>{{ day.date|date:"D j" }}</time></h2>
+          {% for item in day.events %}
+            <a class="calendar-event" href="{% url 'module_edit' 'schedule' item.pk %}">
+              <small>{{ item.starts_at|date:"g:i A" }} · {{ item.get_category_display }}</small>
+              <strong>{{ item.title }}</strong>
+              {% if schedule_mode == "week" and item.location %}<small>{{ item.location }}</small>{% endif %}
+            </a>
+          {% endfor %}
+        </section>
+      {% endfor %}
     {% endfor %}
   </div>
-</section>
+  {% if not occurrences %}<p class="calendar-empty">No events in this date range.</p>{% endif %}
+{% endif %}
 {% endblock %}
